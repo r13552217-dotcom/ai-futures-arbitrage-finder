@@ -334,7 +334,20 @@ function render(){
 
 function selectOpportunity(index){
  selectedOpportunity=opportunities[index];
+
+ document.getElementById("selectedPair").textContent =
+ selectedOpportunity.symbol;
+
+ document.getElementById("selectedDirection").textContent =
+ "BUY "+selectedOpportunity.buy+
+ " | SELL "+selectedOpportunity.sell;
+
  calculateProfit();
+
+ document.getElementById("selectedPair").scrollIntoView({
+  behavior:"smooth",
+  block:"center"
+ });
 }
 
 function calculateProfit(){
