@@ -5,6 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AI Futures Arbitrage Finder</title>
+
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:15px;background:#080d18;color:#eaf0ff;font-family:Arial}
@@ -18,16 +19,25 @@ h1{color:#55d6a2;font-size:23px}
 .green{color:#55d6a2}
 .red{color:#ff7777}
 .yellow{color:#f4c66b}
-input{width:100%;padding:12px;background:#080d18;color:white;border:1px solid #34445e;border-radius:8px;margin:12px 0}
-button{padding:12px;background:#19b982;color:#06140f;border:0;border-radius:8px;font-weight:bold}
+input{width:100%;padding:12px;background:#080d18;color:white;border:1px solid #34445e;border-radius:8px;margin:8px 0}
+button{padding:10px;background:#19b982;color:#06140f;border:0;border-radius:8px;font-weight:bold;cursor:pointer}
 .table-wrap{overflow-x:auto}
 table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:12px}
 td,th{padding:11px 8px;border-bottom:1px solid #263651;text-align:left}
 th{color:#91a1bd}
 .notice{background:#302819;border:1px solid #68532c;padding:12px;border-radius:8px;color:#f4c66b;font-size:12px;line-height:1.6}
-@media(max-width:550px){h1{font-size:19px}.stat{font-size:18px}}
+.fields{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.field label{font-size:12px;color:#91a1bd}
+.result{background:#080d18;padding:12px;border-radius:8px;margin-top:10px}
+.small{font-size:12px;color:#91a1bd;line-height:1.6}
+@media(max-width:550px){
+ h1{font-size:19px}
+ .stat{font-size:18px}
+ .fields{grid-template-columns:1fr}
+}
 </style>
 </head>
+
 <body>
 <div class="container">
 
@@ -45,7 +55,7 @@ th{color:#91a1bd}
 </div>
 <div class="card">
 <div class="label">BINANCE</div>
-<div class="stat green" id="binanceStatus">CONNECTING</div>
+<div class="stat yellow" id="binanceStatus">CONNECTING</div>
 </div>
 <div class="card">
 <div class="label">BITGET</div>
@@ -56,7 +66,9 @@ th{color:#91a1bd}
 <div class="card">
 <h3>🔎 Cross Exchange Opportunities</h3>
 <p class="sub">Matching USDT-M Perpetual Pairs</p>
+
 <input id="search" placeholder="Search BTCUSDT, ETHUSDT...">
+
 <p class="sub" id="summary">Loading markets...</p>
 
 <div class="table-wrap">
@@ -69,12 +81,83 @@ th{color:#91a1bd}
 <th>SELL EXCHANGE</th>
 <th>SELL BID</th>
 <th>GROSS SPREAD</th>
+<th>ACTION</th>
 </tr>
 </thead>
 <tbody id="opportunities">
-<tr><td colspan="6">Loading market data...</td></tr>
+<tr><td colspan="7">Loading market data...</td></tr>
 </tbody>
 </table>
+</div>
+</div>
+
+<div class="card">
+<h3>💰 Net Profit Calculator</h3>
+<p class="sub">Select any opportunity above to calculate estimated profit.</p>
+
+<div class="fields">
+<div class="field">
+<label>Capital (USDT)</label>
+<input id="capital" type="number" value="100" min="1" step="1">
+</div>
+
+<div class="field">
+<label>Leverage (x)</label>
+<input id="leverage" type="number" value="3" min="1" max="3" step="0.5">
+</div>
+
+<div class="field">
+<label>Binance Taker Fee (%)</label>
+<input id="binanceFee" type="number" value="0.05" min="0" step="0.001">
+</div>
+
+<div class="field">
+<label>Bitget Taker Fee (%)</label>
+<input id="bitgetFee" type="number" value="0.06" min="0" step="0.001">
+</div>
+
+<div class="field">
+<label>Estimated Total Slippage (%)</label>
+<input id="slippage" type="number" value="0.04" min="0" step="0.01">
+</div>
+
+<div class="field">
+<label>Estimated Total Funding Cost (%)</label>
+<input id="funding" type="number" value="0" min="0" step="0.01">
+</div>
+</div>
+
+<p class="small">
+Fee inputs are illustrative starting assumptions, not verified account-specific fees.
+Slippage and funding are estimated costs for the complete trade.
+</p>
+
+<div class="result">
+<p class="small">SELECTED OPPORTUNITY</p>
+<div class="stat" id="selectedPair">No opportunity selected</div>
+<p class="small" id="selectedDirection">Select a row from the scanner.</p>
+
+<div class="grid">
+<div>
+<div class="label">NOTIONAL PER EXCHANGE</div>
+<div class="stat" id="notional">150 USDT</div>
+</div>
+<div>
+<div class="label">GROSS PROFIT</div>
+<div class="stat" id="grossProfit">--</div>
+</div>
+<div>
+<div class="label">TOTAL ESTIMATED COSTS</div>
+<div class="stat" id="totalCosts">--</div>
+</div>
+<div>
+<div class="label">ESTIMATED NET PROFIT</div>
+<div class="stat green" id="netProfit">--</div>
+</div>
+</div>
+
+<p class="small" id="netPercent">Net return: --</p>
+<p class="small" id="feeBreakdown">Trading fees: --</p>
 </div>
 </div>
 
@@ -87,14 +170,15 @@ th{color:#91a1bd}
 </div>
 
 <div class="notice">
-IMPORTANT: These are indicative bid/ask spreads, NOT verified executable net profits. Order-book depth, contract matching, fees, slippage, funding and transfer costs are not yet deducted. No real trading is enabled.
+IMPORTANT: Net profit is an estimate, not guaranteed profit. Contract specifications, order-book depth, actual execution prices, funding timing, exchange fees, liquidation risk, taxes and other costs can change the result. This scanner does not place trades.
 </div>
 
-<p class="sub">AI FUTURES ARBITRAGE FINDER | VERSION 2.0</p>
+<p class="sub">AI FUTURES ARBITRAGE FINDER | VERSION 3.0</p>
 </div>
 
 <script>
 let opportunities=[];
+let selectedOpportunity=null;
 
 const fmt = n => Number(n).toLocaleString("en-US",{
  maximumFractionDigits:8
@@ -109,7 +193,6 @@ async function getJson(url){
 async function scanMarkets(){
  const bStatus=document.getElementById("binanceStatus");
  const gStatus=document.getElementById("bitgetStatus");
- const table=document.getElementById("opportunities");
 
  bStatus.textContent="CONNECTING";
  gStatus.textContent="CONNECTING";
@@ -133,14 +216,17 @@ async function scanMarkets(){
    for(const x of books){
     const s=statsMap.get(x.symbol);
     if(!x.symbol.endsWith("USDT") || !s) continue;
+
     const bid=Number(x.bidPrice);
     const ask=Number(x.askPrice);
+
     if(bid>0 && ask>0){
      binanceMap.set(x.symbol,{
       bid,ask,volume:Number(s.quoteVolume)
      });
     }
    }
+
    bStatus.textContent="LIVE";
    bStatus.className="stat green";
   }else{
@@ -150,19 +236,26 @@ async function scanMarkets(){
 
   if(results[1].status==="fulfilled"){
    const result=results[1].value;
-   if(result.code!=="00000") throw new Error("Bitget API: "+result.msg);
+
+   if(result.code!=="00000"){
+    throw new Error("Bitget API: "+result.msg);
+   }
 
    for(const x of result.data){
     const symbol=x.symbol;
     if(!symbol.endsWith("USDT")) continue;
+
     const bid=Number(x.bidPr);
     const ask=Number(x.askPr);
+
     if(bid>0 && ask>0){
      bitgetMap.set(symbol,{
-      bid,ask,volume:Number(x.usdtVolume || x.quoteVolume || 0)
+      bid,ask,
+      volume:Number(x.usdtVolume || x.quoteVolume || 0)
      });
     }
    }
+
    gStatus.textContent="LIVE";
    gStatus.className="stat green";
   }else{
@@ -176,10 +269,7 @@ async function scanMarkets(){
    const g=bitgetMap.get(symbol);
    if(!g) continue;
 
-   // Buy Binance ask, sell Bitget bid
    const spread1=((g.bid-b.ask)/b.ask)*100;
-
-   // Buy Bitget ask, sell Binance bid
    const spread2=((b.bid-g.ask)/g.ask)*100;
 
    if(spread1>0){
@@ -220,9 +310,6 @@ async function scanMarkets(){
  }catch(error){
   document.getElementById("summary").textContent=
    "Scan error: "+error.message;
-  if(!opportunities.length){
-   table.innerHTML="<tr><td colspan='6'>Unable to load complete market data. Retry shortly.</td></tr>";
-  }
  }
 }
 
@@ -231,7 +318,7 @@ function render(){
  const rows=opportunities.filter(x=>x.symbol.includes(q));
 
  document.getElementById("opportunities").innerHTML=
- rows.slice(0,100).map(x=>`
+ rows.slice(0,100).map((x,i)=>`
  <tr>
  <td>${x.symbol}</td>
  <td>${x.buy}</td>
@@ -239,12 +326,95 @@ function render(){
  <td>${x.sell}</td>
  <td>${fmt(x.sellPrice)}</td>
  <td class="green">${x.spread.toFixed(3)}%</td>
+ <td><button onclick="selectOpportunity(${opportunities.indexOf(x)})">CALCULATE</button></td>
  </tr>
  `).join("") ||
- "<tr><td colspan='6'>No positive indicative spread found.</td></tr>";
+ "<tr><td colspan='7'>No positive indicative spread found.</td></tr>";
+}
+
+function selectOpportunity(index){
+ selectedOpportunity=opportunities[index];
+ calculateProfit();
+}
+
+function calculateProfit(){
+ const capital=Number(document.getElementById("capital").value);
+ const leverage=Number(document.getElementById("leverage").value);
+
+ const binanceFee=Number(document.getElementById("binanceFee").value);
+ const bitgetFee=Number(document.getElementById("bitgetFee").value);
+ const slippage=Number(document.getElementById("slippage").value);
+ const funding=Number(document.getElementById("funding").value);
+
+ if(!selectedOpportunity){
+  return;
+ }
+
+ const valid=[capital,leverage,binanceFee,bitgetFee,slippage,funding]
+  .every(Number.isFinite);
+
+ if(!valid || capital<=0 || leverage<=0 || leverage>3 ||
+    binanceFee<0 || bitgetFee<0 || slippage<0 || funding<0){
+  document.getElementById("netProfit").textContent="Check inputs";
+  return;
+ }
+
+ // Capital is split equally between both exchange margins.
+ // Each exchange gets half the capital at the selected leverage.
+ const notional=(capital/2)*leverage;
+
+ // Equal notional on each exchange.
+ const gross=notional*selectedOpportunity.spread/100;
+
+ // Entry and exit fees on BOTH exchanges.
+ const fees=notional*2*(binanceFee+bitgetFee)/100;
+
+ // Combined estimated slippage for all executions.
+ const slipCost=notional*slippage/100;
+
+ // Combined estimated funding cost.
+ const fundingCost=notional*funding/100;
+
+ const costs=fees+slipCost+fundingCost;
+ const net=gross-costs;
+ const netReturn=(net/capital)*100;
+
+ document.getElementById("selectedPair").textContent=
+  selectedOpportunity.symbol;
+
+ document.getElementById("selectedDirection").textContent=
+  "BUY "+selectedOpportunity.buy+
+  " | SELL "+selectedOpportunity.sell+
+  " | Gross spread: "+selectedOpportunity.spread.toFixed(4)+"%";
+
+ document.getElementById("notional").textContent=
+  fmt(notional)+" USDT";
+
+ document.getElementById("grossProfit").textContent=
+  fmt(gross)+" USDT";
+
+ document.getElementById("totalCosts").textContent=
+  fmt(costs)+" USDT";
+
+ const netElement=document.getElementById("netProfit");
+ netElement.textContent=fmt(net)+" USDT";
+ netElement.className="stat "+(net>=0?"green":"red");
+
+ document.getElementById("netPercent").textContent=
+  "Estimated net return on total capital: "+netReturn.toFixed(4)+"%";
+
+ document.getElementById("feeBreakdown").textContent=
+  "Trading fees: "+fmt(fees)+
+  " | Slippage: "+fmt(slipCost)+
+  " | Funding: "+fmt(fundingCost);
 }
 
 document.getElementById("search").addEventListener("input",render);
+
+["capital","leverage","binanceFee","bitgetFee","slippage","funding"]
+.forEach(id=>{
+ document.getElementById(id).addEventListener("input",calculateProfit);
+});
 
 scanMarkets();
 setInterval(scanMarkets,10000);
