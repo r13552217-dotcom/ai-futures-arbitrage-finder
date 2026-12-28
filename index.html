@@ -1,0 +1,136 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Futures Arbitrage Finder</title>
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;background:#080d18;color:#eaf0ff;
+  font-family:Arial,sans-serif;padding:18px
+}
+.container{max-width:1100px;margin:auto}
+.header{margin-bottom:25px}
+.header h1{font-size:25px;color:#55d6a2}
+.header p{color:#91a1bd;font-size:13px}
+.card{
+  background:#121c2e;border:1px solid #263651;
+  padding:17px;border-radius:14px;margin-bottom:15px
+}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.label{font-size:12px;color:#91a1bd}
+.value{font-size:23px;font-weight:bold;margin-top:8px}
+.green{color:#55d6a2}
+.yellow{color:#f4c66b}
+.exchange{font-size:18px;font-weight:bold;margin-bottom:12px}
+button{
+  background:#19b982;color:#06140f;border:0;
+  border-radius:9px;padding:13px 18px;
+  font-weight:bold;width:100%;font-size:15px
+}
+table{width:100%;border-collapse:collapse;font-size:13px}
+td,th{padding:12px 7px;border-bottom:1px solid #263651;text-align:left}
+th{color:#91a1bd}
+.footer{font-size:11px;color:#71819e;margin-top:22px}
+@media(max-width:550px){
+ .grid{grid-template-columns:1fr}
+ table{font-size:11px}
+}
+</style>
+</head>
+<body>
+<div class="container">
+
+<div class="header">
+<h1>⚡ AI FUTURES ARBITRAGE FINDER</h1>
+<p>Multi-Exchange Crypto Futures Scanner</p>
+<span class="green">● SYSTEM INITIALIZED</span>
+</div>
+
+<div class="grid">
+<div class="card">
+<div class="label">STARTING CAPITAL</div>
+<div class="value">100 USDT</div>
+</div>
+<div class="card">
+<div class="label">MAXIMUM LEVERAGE</div>
+<div class="value">3x</div>
+</div>
+<div class="card">
+<div class="label">SCANNER STATUS</div>
+<div class="value yellow">DEMO MODE</div>
+</div>
+<div class="card">
+<div class="label">LIVE OPPORTUNITIES</div>
+<div class="value">0</div>
+</div>
+</div>
+
+<div class="card">
+<h3>Exchange Monitoring</h3>
+<div class="grid">
+<div>
+<div class="exchange">🟡 Binance</div>
+<div class="label">USDT-M Futures</div>
+<div class="yellow">API: NOT CONNECTED</div>
+</div>
+<div>
+<div class="exchange">🟢 Bitget</div>
+<div class="label">USDT-M Futures</div>
+<div class="yellow">API: NOT CONNECTED</div>
+</div>
+</div>
+</div>
+
+<div class="card">
+<h3>Arbitrage Opportunity Finder</h3>
+<p class="label">Highest Estimated Net Profit Opportunities</p>
+<table>
+<thead>
+<tr>
+<th>Pair</th>
+<th>Buy</th>
+<th>Sell</th>
+<th>Net Profit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td colspan="4" class="yellow">Waiting for live market data...</td>
+</tr>
+</tbody>
+</table>
+</div>
+
+<div class="card">
+<h3>Profit Calculator Settings</h3>
+<div class="grid">
+<div>
+<div class="label">Capital</div>
+<div class="value">100 USDT</div>
+</div>
+<div>
+<div class="label">Leverage</div>
+<div class="value">3x</div>
+</div>
+</div>
+<p class="label">Trading fees, funding, slippage and taxes will be calculated in the advanced version.</p>
+</div>
+
+<div class="card">
+<h3>Scanner Controls</h3>
+<button onclick="alert('Demo dashboard ready! Live API integration will be added in the next development phase.')">
+TEST DASHBOARD
+</button>
+</div>
+
+<div class="footer">
+AI FUTURES ARBITRAGE FINDER | Version 1.0<br>
+Demo Interface Only | No Real Trading | No Profit Guarantee
+</div>
+
+</div>
+</body>
+</html>
