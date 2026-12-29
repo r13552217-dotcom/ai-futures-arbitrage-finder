@@ -58,8 +58,8 @@ th{color:#91a1bd}
 <div class="stat yellow" id="binanceStatus">CONNECTING</div>
 </div>
 <div class="card">
-<div class="label">BITGET</div>
-<div class="stat yellow" id="bitgetStatus">CONNECTING</div>
+<div class="label">BYBIT</div>
+<div class="stat yellow" id="bybitStatus">CONNECTING</div>
 </div>
 </div>
 
@@ -112,8 +112,8 @@ th{color:#91a1bd}
 </div>
 
 <div class="field">
-<label>Bitget Taker Fee (%)</label>
-<input id="bitgetFee" type="number" value="0.06" min="0" step="0.001">
+<label>Bybit Taker Fee (%)</label>
+<input id="bybitFee" type="number" value="0.055" min="0" step="0.001">
 </div>
 
 <div class="field">
@@ -163,7 +163,7 @@ Slippage and funding are estimated costs for the complete trade.
 
 <div class="card">
 <h3>📊 Scanner Information</h3>
-<p class="sub">Binance and Bitget public USDT-M Futures ticker data.</p>
+<p class="sub">Binance and Bybit public USDT-M Futures ticker data.</p>
 <p class="sub" id="updated">Waiting for first scan...</p>
 <p class="sub">Automatic refresh: 10 seconds</p>
 <button onclick="scanMarkets()">REFRESH NOW</button>
@@ -190,12 +190,14 @@ async function getJson(url){
  return response.json();
 }
 
+
 async function scanMarkets(){
  const bStatus=document.getElementById("binanceStatus");
- const gStatus=document.getElementById("bitgetStatus");
+ const yStatus=document.getElementById("bybitStatus");
+ const table=document.getElementById("opportunities");
 
  bStatus.textContent="CONNECTING";
- gStatus.textContent="CONNECTING";
+ if(yStatus) yStatus.textContent="CONNECTING";
 
  try{
   const results=await Promise.allSettled([
@@ -203,11 +205,11 @@ async function scanMarkets(){
     getJson("https://fapi.binance.com/fapi/v1/ticker/bookTicker"),
     getJson("https://fapi.binance.com/fapi/v1/ticker/24hr")
    ]),
-   getJson("https://api.bitget.com/api/v2/mix/market/tickers?productType=USDT-FUTURES")
+   getJson("https://api.bybit.com/v5/market/tickers?category=linear")
   ]);
 
   let binanceMap=new Map();
-  let bitgetMap=new Map();
+  let bybitMap=new Map();
 
   if(results[0].status==="fulfilled"){
    const [books,stats]=results[0].value;
@@ -237,52 +239,55 @@ async function scanMarkets(){
   if(results[1].status==="fulfilled"){
    const result=results[1].value;
 
-   if(result.code!=="00000"){
-    throw new Error("Bitget API: "+result.msg);
+   if(result.retCode!==0){
+    throw new Error("Bybit API: "+result.retMsg);
    }
 
-   for(const x of result.data){
+   for(const x of result.result.list){
     const symbol=x.symbol;
     if(!symbol.endsWith("USDT")) continue;
 
-    const bid=Number(x.bidPr);
-    const ask=Number(x.askPr);
+    const bid=Number(x.bid1Price);
+    const ask=Number(x.ask1Price);
 
     if(bid>0 && ask>0){
-     bitgetMap.set(symbol,{
-      bid,ask,
-      volume:Number(x.usdtVolume || x.quoteVolume || 0)
+     bybitMap.set(symbol,{
+      bid,ask,volume:Number(x.turnover24h || 0)
      });
     }
    }
 
-   gStatus.textContent="LIVE";
-   gStatus.className="stat green";
+   if(yStatus){
+    yStatus.textContent="LIVE";
+    yStatus.className="stat green";
+   }
   }else{
-   gStatus.textContent="ERROR";
-   gStatus.className="stat red";
+   if(yStatus){
+    yStatus.textContent="ERROR";
+    yStatus.className="stat red";
+   }
   }
 
   opportunities=[];
 
   for(const [symbol,b] of binanceMap){
-   const g=bitgetMap.get(symbol);
-   if(!g) continue;
+   const y=bybitMap.get(symbol);
+   if(!y) continue;
 
-   const spread1=((g.bid-b.ask)/b.ask)*100;
-   const spread2=((b.bid-g.ask)/g.ask)*100;
+   const spread1=((y.bid-b.ask)/b.ask)*100;
+   const spread2=((b.bid-y.ask)/y.ask)*100;
 
    if(spread1>0){
     opportunities.push({
      symbol,buy:"Binance",buyPrice:b.ask,
-     sell:"Bitget",sellPrice:g.bid,
+     sell:"Bybit",sellPrice:y.bid,
      spread:spread1
     });
    }
 
    if(spread2>0){
     opportunities.push({
-     symbol,buy:"Bitget",buyPrice:g.ask,
+     symbol,buy:"Bybit",buyPrice:y.ask,
      sell:"Binance",sellPrice:b.bid,
      spread:spread2
     });
@@ -293,8 +298,8 @@ async function scanMarkets(){
 
   document.getElementById("summary").textContent=
    "Binance: "+binanceMap.size+
-   " | Bitget: "+bitgetMap.size+
-   " | Matching pairs: "+[...binanceMap.keys()].filter(x=>bitgetMap.has(x)).length+
+   " | Bybit: "+bybitMap.size+
+   " | Matching pairs: "+[...binanceMap.keys()].filter(x=>bybitMap.has(x)).length+
    " | Positive indicative spreads: "+opportunities.length;
 
   document.getElementById("updated").textContent=
@@ -310,8 +315,13 @@ async function scanMarkets(){
  }catch(error){
   document.getElementById("summary").textContent=
    "Scan error: "+error.message;
+
+  if(!opportunities.length){
+   table.innerHTML="<tr><td colspan='7'>Unable to load complete market data. Retry shortly.</td></tr>";
+  }
  }
 }
+
 
 function render(){
  const q=document.getElementById("search").value.toUpperCase().trim();
@@ -355,7 +365,7 @@ function calculateProfit(){
  const leverage=Number(document.getElementById("leverage").value);
 
  const binanceFee=Number(document.getElementById("binanceFee").value);
- const bitgetFee=Number(document.getElementById("bitgetFee").value);
+const bybitFee=Number(document.getElementById("bybitFee").value);
  const slippage=Number(document.getElementById("slippage").value);
  const funding=Number(document.getElementById("funding").value);
 
@@ -363,11 +373,11 @@ function calculateProfit(){
   return;
  }
 
- const valid=[capital,leverage,binanceFee,bitgetFee,slippage,funding]
+const valid=[capital,leverage,binanceFee,bybitFee,slippage,funding]
   .every(Number.isFinite);
 
  if(!valid || capital<=0 || leverage<=0 || leverage>3 ||
-    binanceFee<0 || bitgetFee<0 || slippage<0 || funding<0){
+   binanceFee<0 || bybitFee<0 || slippage<0 || funding<0){
   document.getElementById("netProfit").textContent="Check inputs";
   return;
  }
@@ -380,7 +390,7 @@ function calculateProfit(){
  const gross=notional*selectedOpportunity.spread/100;
 
  // Entry and exit fees on BOTH exchanges.
- const fees=notional*2*(binanceFee+bitgetFee)/100;
+const fees=notional*2*(binanceFee+bybitFee)/100;
 
  // Combined estimated slippage for all executions.
  const slipCost=notional*slippage/100;
@@ -424,7 +434,7 @@ function calculateProfit(){
 
 document.getElementById("search").addEventListener("input",render);
 
-["capital","leverage","binanceFee","bitgetFee","slippage","funding"]
+["capital","leverage","binanceFee","bybitFee","slippage","funding"]
 .forEach(id=>{
  document.getElementById(id).addEventListener("input",calculateProfit);
 });
