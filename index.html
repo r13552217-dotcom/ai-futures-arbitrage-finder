@@ -67,7 +67,7 @@ th{color:#91a1bd}
 
 <div class="card">
 <h3>🔎 Cross Exchange Opportunities</h3>
-<p class="sub">Matching USDT-M Perpetual Pairs</p>
+<p class="sub">Verified matching USDT-M linear perpetual contracts</p>
 
 <input id="search" placeholder="Search BTCUSDT, ETHUSDT...">
 
@@ -131,12 +131,12 @@ th{color:#91a1bd}
 </div>
 
 <div class="field">
-<label>Estimated Total Slippage (%)</label>
+<label>Estimated Combined Slippage (%)</label>
 <input id="slippage" type="number" value="0.04" min="0" step="0.01">
 </div>
 
 <div class="field">
-<label>Estimated Total Funding Cost (%)</label>
+<label>Estimated Combined Funding Cost (%)</label>
 <input id="funding" type="number" value="0" min="0" step="0.01">
 </div>
 </div>
@@ -177,66 +177,38 @@ Slippage and funding are estimated costs for the complete trade.
 
 <div class="card">
 <h3>📊 Scanner Information</h3>
-<p class="sub">Binance and Bybit public USDT-M Futures ticker data.</p>
+<p class="sub">Public Binance and Bybit linear perpetual data. Contract metadata, base/quote assets, mark/index prices, local book spread and equal base-quantity depth are checked before a row is accepted.</p>
 <p class="sub" id="updated">Waiting for first scan...</p>
 <p class="sub">Automatic refresh: 10 seconds | Data is treated as stale after 30 seconds.</p>
 <button onclick="scanMarkets()">REFRESH NOW</button>
 </div>
 
 <div class="notice">
-IMPORTANT: Net profit is an estimate, not guaranteed profit. Contract specifications, order-book depth, actual execution prices, funding timing, exchange fees, liquidation risk, taxes and other costs can change the result. This scanner does not place trades. Opportunity freshness is based on the time this browser completed its scan, not an exchange-provided synchronized timestamp.
+SAFETY: A validated row only means basic public-data and contract checks passed; it is NOT proof that both orders can execute or that profit is guaranteed. Fees are editable estimates, funding and slippage are assumptions, and latency, queue position, partial fills, margin, liquidation, taxes and exchange outages are not fully modeled. This scanner never places trades. Scan age is browser-side, not an exchange-synchronized timestamp. Paper-test and independently verify both order books before considering any trade.
 </div>
 
-<p class="sub">AI FUTURES ARBITRAGE FINDER | VERSION 4.1 - QUALITY FILTER</p>
+<p class="sub">AI FUTURES ARBITRAGE FINDER | VERSION 4.2 - CONTRACT & PRICE VALIDATION</p>
 </div>
 
 
 <script>
 let opportunities=[];
 let selectedOpportunity=null;
-let baseSummary="Loading markets...";
+let baseSummary="Loading exchange contracts and market data...";
 const STALE_AFTER_MS=30000;
+const MAX_CROSS_MARKET_GAP_PCT=5;
+const MAX_LOCAL_BOOK_SPREAD_PCT=2;
+const MAX_EXECUTION_SPREAD_PCT=5;
+const MAX_DEPTH_CANDIDATES=12;
 
-const fmt = n => Number(n).toLocaleString("en-US",{
- maximumFractionDigits:8
-});
-
+const fmt = n => Number(n).toLocaleString("en-US",{maximumFractionDigits:8});
 async function getJson(url){
- const response=await fetch(url);
- if(!response.ok) throw new Error("HTTP "+response.status);
+ const response=await fetch(url,{cache:"no-store"});
+ if(!response.ok) throw new Error("HTTP "+response.status+" from "+new URL(url).hostname);
  return response.json();
 }
-
-// Calculate average execution price using order-book depth
-function getVWAP(levels,targetUSDT){
- let remaining=targetUSDT;
- let totalQty=0;
- let totalValue=0;
-
- for(const level of levels){
-  const price=Number(level[0]);
-  const availableQty=Number(level[1]);
-
-  if(price<=0 || availableQty<=0) continue;
-
-  const requiredQty=remaining/price;
-  const usedQty=Math.min(availableQty,requiredQty);
-
-  totalQty+=usedQty;
-  totalValue+=usedQty*price;
-  remaining-=usedQty*price;
-
-  if(remaining<=0.000001) break;
- }
-
- if(remaining>0.01 || totalQty<=0) return null;
-
- return {
-  price:totalValue/totalQty,
-  value:totalValue
- };
-}
-
+function mid(bid,ask){return (bid+ask)/2;}
+function pctGap(a,b){return Math.abs(a-b)/((a+b)/2)*100;}
 function getInputs(){
  return {
   capital:Number(document.getElementById("capital").value),
@@ -247,397 +219,170 @@ function getInputs(){
   funding:Number(document.getElementById("funding").value)
  };
 }
-
 function getProfitData(item){
  const p=getInputs();
-
- const valid=Object.values(p).every(Number.isFinite);
-
- if(!valid || p.capital<=0 || p.leverage<=0 ||
-    p.leverage>3 || p.binanceFee<0 ||
-    p.bybitFee<0 || p.slippage<0 || p.funding<0){
-  return null;
- }
-
- const notional=(p.capital/2)*p.leverage;
- const gross=notional*item.spread/100;
-
- // Entry and exit fees on both exchanges
- const fees=notional*2*(p.binanceFee+p.bybitFee)/100;
- const slipCost=notional*p.slippage/100;
- const fundingCost=notional*p.funding/100;
-
+ if(!Object.values(p).every(Number.isFinite)||p.capital<=0||p.leverage<=0||p.leverage>3||p.binanceFee<0||p.bybitFee<0||p.slippage<0||p.funding<0) return null;
+ const targetNotional=(p.capital/2)*p.leverage;
+ const qty=targetNotional/item.referencePrice;
+ const buyNotional=qty*item.buyPrice;
+ const sellNotional=qty*item.sellPrice;
+ const gross=qty*(item.sellPrice-item.buyPrice);
+ // Estimated round trip: entry and exit on both legs.
+ const buyFee=p.binanceFee; // fee fields are mapped below to the selected exchange
+ const buyRate=item.buy.includes("Binance")?p.binanceFee:p.bybitFee;
+ const sellRate=item.sell.includes("Binance")?p.binanceFee:p.bybitFee;
+ const fees=2*(buyNotional*buyRate/100+sellNotional*sellRate/100);
+ const combinedNotional=buyNotional+sellNotional;
+ const slipCost=combinedNotional*p.slippage/100;
+ const fundingCost=combinedNotional*p.funding/100;
  const costs=fees+slipCost+fundingCost;
  const net=gross-costs;
-
- return {
-  notional,gross,fees,slipCost,fundingCost,costs,net,
-  netReturn:(net/p.capital)*100
- };
+ return {qty,buyNotional,sellNotional,gross,fees,slipCost,fundingCost,costs,net,netReturn:net/p.capital*100};
 }
+function getVWAPByQty(levels,targetQty){
+ let remaining=targetQty,totalValue=0,filled=0;
+ for(const level of levels||[]){
+  const price=Number(level[0]),availableQty=Number(level[1]);
+  if(!Number.isFinite(price)||!Number.isFinite(availableQty)||price<=0||availableQty<=0) continue;
+  const used=Math.min(remaining,availableQty);
+  totalValue+=used*price;filled+=used;remaining-=used;
+  if(remaining<=Math.max(targetQty*1e-8,1e-12)) break;
+ }
+ if(remaining>Math.max(targetQty*0.001,1e-10)||filled<=0) return null;
+ return {price:totalValue/filled,value:totalValue,qty:filled};
+}
+function setStatus(id,text,ok){const el=document.getElementById(id);el.textContent=text;el.className="stat "+(ok?"green":"red");}
 
 async function scanMarkets(){
- const bStatus=document.getElementById("binanceStatus");
- const yStatus=document.getElementById("bybitStatus");
- const table=document.getElementById("opportunities");
-
- bStatus.textContent="CONNECTING";
- if(yStatus) yStatus.textContent="CONNECTING";
-
+ setStatus("binanceStatus","CONNECTING",false);setStatus("bybitStatus","CONNECTING",false);
  try{
-  const results=await Promise.allSettled([
-   Promise.all([
-    getJson("https://fapi.binance.com/fapi/v1/ticker/bookTicker"),
-    getJson("https://fapi.binance.com/fapi/v1/ticker/24hr")
-   ]),
+  const [binanceInfo,binanceBooks,binanceStats,binanceMarks,bybitInstruments,bybitTickers]=await Promise.all([
+   getJson("https://fapi.binance.com/fapi/v1/exchangeInfo"),
+   getJson("https://fapi.binance.com/fapi/v1/ticker/bookTicker"),
+   getJson("https://fapi.binance.com/fapi/v1/ticker/24hr"),
+   getJson("https://fapi.binance.com/fapi/v1/premiumIndex"),
+   getJson("https://api.bybit.com/v5/market/instruments-info?category=linear&limit=1000"),
    getJson("https://api.bybit.com/v5/market/tickers?category=linear")
   ]);
+  if(bybitInstruments.retCode!==0||bybitTickers.retCode!==0) throw new Error("Bybit API: "+(bybitInstruments.retMsg||bybitTickers.retMsg));
+  const bMeta=new Map((binanceInfo.symbols||[]).filter(x=>x.contractType==="PERPETUAL"&&x.status==="TRADING"&&x.quoteAsset==="USDT"&&x.marginAsset==="USDT").map(x=>[x.symbol,x]));
+  const yMeta=new Map((bybitInstruments.result.list||[]).filter(x=>x.status==="Trading"&&x.contractType==="LinearPerpetual"&&x.quoteCoin==="USDT"&&x.settleCoin==="USDT").map(x=>[x.symbol,x]));
+  const bStats=new Map(binanceStats.map(x=>[x.symbol,x]));
+  const bMark=new Map(binanceMarks.map(x=>[x.symbol,x]));
+  const bBook=new Map(binanceBooks.map(x=>[x.symbol,x]));
+  const yTicker=new Map(bybitTickers.result.list.map(x=>[x.symbol,x]));
+  setStatus("binanceStatus","LIVE",true);setStatus("bybitStatus","LIVE",true);
 
-  if(results[0].status!=="fulfilled"){
-   throw new Error("Binance market data unavailable");
-  }
-
-  if(results[1].status!=="fulfilled"){
-   throw new Error("Bybit market data unavailable");
-  }
-
-  const [books,stats]=results[0].value;
-  const bybitResult=results[1].value;
-
-  if(bybitResult.retCode!==0){
-   throw new Error("Bybit: "+bybitResult.retMsg);
-  }
-
-  const statsMap=new Map(stats.map(x=>[x.symbol,x]));
-  const binanceMap=new Map();
-  const bybitMap=new Map();
-
-  for(const x of books){
-   const s=statsMap.get(x.symbol);
-   if(!x.symbol.endsWith("USDT") || !s) continue;
-
-   const bid=Number(x.bidPrice);
-   const ask=Number(x.askPrice);
-
-   if(bid>0 && ask>0){
-    binanceMap.set(x.symbol,{
-     bid,ask,volume:Number(s.quoteVolume)
-    });
-   }
-  }
-
-  for(const x of bybitResult.result.list){
-   if(!x.symbol.endsWith("USDT")) continue;
-
-   const bid=Number(x.bid1Price);
-   const ask=Number(x.ask1Price);
-
-   if(bid>0 && ask>0){
-    bybitMap.set(x.symbol,{
-     bid,ask,volume:Number(x.turnover24h || 0)
-    });
-   }
-  }
-
-  bStatus.textContent="LIVE";
-  bStatus.className="stat green";
-
-  if(yStatus){
-   yStatus.textContent="LIVE";
-   yStatus.className="stat green";
-  }
-
-  // Find matching symbols and rank by indicative spread
+  let common=0,metadataRejected=0,priceRejected=0,bookRejected=0;
   const candidates=[];
-
-  for(const [symbol,b] of binanceMap){
-   const y=bybitMap.get(symbol);
-   if(!y) continue;
-
-   const spread1=((y.bid-b.ask)/b.ask)*100;
-   const spread2=((b.bid-y.ask)/y.ask)*100;
-
-   candidates.push({
-    symbol,
-    score:Math.max(Math.abs(spread1),Math.abs(spread2))
-   });
+  for(const [symbol,bm] of bMeta){
+   const ym=yMeta.get(symbol),bb=bBook.get(symbol),yt=yTicker.get(symbol),ms=bMark.get(symbol),stats=bStats.get(symbol);
+   if(!ym||!bb||!yt||!ms||bm.baseAsset!==ym.baseCoin||bm.quoteAsset!==ym.quoteCoin||bm.baseAsset!==ym.baseCoin){metadataRejected++;continue;}
+   common++;
+   const bBid=Number(bb.bidPrice),bAsk=Number(bb.askPrice),yBid=Number(yt.bid1Price),yAsk=Number(yt.ask1Price);
+   const bMarkPrice=Number(ms.markPrice),yMarkPrice=Number(yt.markPrice),bIndex=Number(ms.indexPrice),yIndex=Number(yt.indexPrice);
+   if(![bBid,bAsk,yBid,yAsk,bMarkPrice,yMarkPrice,bIndex,yIndex].every(v=>Number.isFinite(v)&&v>0)||bBid>=bAsk||yBid>=yAsk){bookRejected++;continue;}
+   const bMid=mid(bBid,bAsk),yMid=mid(yBid,yAsk);
+   const localB=(bAsk-bBid)/bMid*100,localY=(yAsk-yBid)/yMid*100;
+   const crossGap=pctGap(bMarkPrice,yMarkPrice);
+   const markBookGap=Math.max(pctGap(bMid,bMarkPrice),pctGap(yMid,yMarkPrice));
+   const indexGap=pctGap(bIndex,yIndex);
+   if(localB>MAX_LOCAL_BOOK_SPREAD_PCT||localY>MAX_LOCAL_BOOK_SPREAD_PCT||crossGap>MAX_CROSS_MARKET_GAP_PCT||markBookGap>MAX_CROSS_MARKET_GAP_PCT||indexGap>MAX_CROSS_MARKET_GAP_PCT){priceRejected++;continue;}
+   const s1=(yBid-bAsk)/bAsk*100,s2=(bBid-yAsk)/yAsk*100;
+   const score=Math.max(s1,s2);
+   candidates.push({symbol,referencePrice:(bMarkPrice+yMarkPrice)/2,score,baseAsset:bm.baseAsset,volumeB:Number(stats?.quoteVolume||0),volumeY:Number(yt.turnover24h||0)});
   }
-
   candidates.sort((a,b)=>b.score-a.score);
-
-  // Check order-book depth for the top 8 matching symbols
-  const selected=candidates.slice(0,8);
-  const depthResults=await Promise.allSettled(
-   selected.map(async item=>{
-    const symbol=item.symbol;
-
-    const [binanceDepth,bybitDepth]=await Promise.all([
-     getJson("https://fapi.binance.com/fapi/v1/depth?symbol="+symbol+"&limit=20"),
-     getJson("https://api.bybit.com/v5/market/orderbook?category=linear&symbol="+symbol+"&limit=50")
-    ]);
-
-    return {
-     symbol,
-     binance:binanceDepth,
-     bybit:bybitDepth
-    };
-   })
-  );
-
+  const selected=candidates.slice(0,MAX_DEPTH_CANDIDATES);
+  const capital=Number(document.getElementById("capital").value),leverage=Number(document.getElementById("leverage").value);
+  if(!Number.isFinite(capital)||capital<=0||!Number.isFinite(leverage)||leverage<=0||leverage>3) throw new Error("Capital or leverage input invalid");
+  const targetNotional=(capital/2)*leverage;
+  const depthResults=await Promise.allSettled(selected.map(async item=>{
+   const [bd,yd]=await Promise.all([
+    getJson("https://fapi.binance.com/fapi/v1/depth?symbol="+item.symbol+"&limit=100"),
+    getJson("https://api.bybit.com/v5/market/orderbook?category=linear&symbol="+item.symbol+"&limit=200")
+   ]);
+   if(yd.retCode!==0||!yd.result) throw new Error("Bybit depth error");
+   return {item,bd,yd:yd.result};
+  }));
   opportunities=[];
-
-  const capital=Number(document.getElementById("capital").value);
-  const leverage=Number(document.getElementById("leverage").value);
-  const target=(capital/2)*leverage;
   const completedAt=Date.now();
-
   for(const result of depthResults){
    if(result.status!=="fulfilled") continue;
-
-   const d=result.value;
-   const bd=d.binance;
-   const yd=d.bybit;
-
-   if(!Array.isArray(bd.asks) || !Array.isArray(bd.bids)) continue;
-   if(yd.retCode!==0 || !yd.result) continue;
-
-   const binanceBuy=getVWAP(bd.asks,target);
-   const binanceSell=getVWAP(bd.bids,target);
-   const bybitBuy=getVWAP(yd.result.a,target);
-   const bybitSell=getVWAP(yd.result.b,target);
-
-   // BUY Binance, SELL Bybit
-   if(binanceBuy && bybitSell){
-    const spread=((bybitSell.price-binanceBuy.price)/
-                  binanceBuy.price)*100;
-
-    opportunities.push({
-     symbol:d.symbol,
-     buy:"Binance",
-     sell:"Bybit",
-     buyPrice:binanceBuy.price,
-     sellPrice:bybitSell.price,
-     spread,
-     depth:"OK",
-     scannedAt:completedAt
-    });
-   }
-
-   // BUY Bybit, SELL Binance
-   if(bybitBuy && binanceSell){
-    const spread=((binanceSell.price-bybitBuy.price)/
-                  bybitBuy.price)*100;
-
-    opportunities.push({
-     symbol:d.symbol,
-     buy:"Bybit",
-     sell:"Binance",
-     buyPrice:bybitBuy.price,
-     sellPrice:binanceSell.price,
-     spread,
-     depth:"OK",
-     scannedAt:completedAt
-    });
+   const {item,bd,yd}=result.value;
+   if(!Array.isArray(bd.asks)||!Array.isArray(bd.bids)||!Array.isArray(yd.a)||!Array.isArray(yd.b)) continue;
+   // Hedge equal base-asset quantity on both venues, not equal USDT spend.
+   const qty=targetNotional/item.referencePrice;
+   const directions=[
+    {buy:"Binance",sell:"Bybit",buyBook:bd.asks,sellBook:yd.b},
+    {buy:"Bybit",sell:"Binance",buyBook:yd.a,sellBook:bd.b}
+   ];
+   for(const d of directions){
+    const buy=getVWAPByQty(d.buyBook,qty),sell=getVWAPByQty(d.sellBook,qty);
+    if(!buy||!sell) continue;
+    const spread=(sell.price-buy.price)/buy.price*100;
+    if(!Number.isFinite(spread)||Math.abs(spread)>MAX_EXECUTION_SPREAD_PCT) continue;
+    opportunities.push({symbol:item.symbol,buy:d.buy,sell:d.sell,buyPrice:buy.price,sellPrice:sell.price,spread,referencePrice:item.referencePrice,baseQty:qty,baseAsset:item.baseAsset,validation:"PASS",scannedAt:completedAt});
    }
   }
-
-  opportunities.sort((a,b)=>{
-   const pa=getProfitData(a);
-   const pb=getProfitData(b);
-   return (pb?.net ?? -Infinity)-(pa?.net ?? -Infinity);
-  });
-
-  const matching=[...binanceMap.keys()]
-   .filter(x=>bybitMap.has(x)).length;
-
-  baseSummary=
-   "Binance: "+binanceMap.size+
-   " | Bybit: "+bybitMap.size+
-   " | Matching: "+matching+
-   " | Depth checked: "+selected.length+
-   " | Depth-verified directions: "+opportunities.length;
-
+  opportunities.sort((a,b)=>(getProfitData(b)?.net??-Infinity)-(getProfitData(a)?.net??-Infinity));
+  baseSummary="Contracts matched: "+common+" | Metadata rejected: "+metadataRejected+" | Price sanity rejected: "+priceRejected+" | Book rejected: "+bookRejected+" | Depth checked: "+selected.length+" | Valid directions: "+opportunities.length;
   document.getElementById("summary").textContent=baseSummary;
-  document.getElementById("updated").textContent=
-   "Last successful scan: "+new Date(completedAt).toLocaleTimeString();
-
+  document.getElementById("updated").textContent="Last scan completed: "+new Date(completedAt).toLocaleTimeString()+" | Scan age is browser-side, not exchange-synchronized.";
   render();
-
   if(selectedOpportunity){
-   const updated=opportunities.find(x=>
-    x.symbol===selectedOpportunity.symbol &&
-    x.buy===selectedOpportunity.buy &&
-    x.sell===selectedOpportunity.sell
-   );
-
-   if(updated){
-    selectedOpportunity=updated;
-    calculateProfit();
-   } else {
-    selectedOpportunity=null;
-    document.getElementById("selectedPair").textContent="No current selection";
-    document.getElementById("selectedDirection").textContent=
-     "The previously selected opportunity is no longer in the latest scan.";
-   }
+   const updated=opportunities.find(x=>x.symbol===selectedOpportunity.symbol&&x.buy===selectedOpportunity.buy&&x.sell===selectedOpportunity.sell);
+   if(updated){selectedOpportunity=updated;calculateProfit();}
+   else{selectedOpportunity=null;document.getElementById("selectedPair").textContent="No current validated selection";document.getElementById("selectedDirection").textContent="The previous opportunity did not pass the latest validation.";}
   }
-
  }catch(error){
-  bStatus.textContent="ERROR";
-  bStatus.className="stat red";
-
-  if(yStatus){
-   yStatus.textContent="ERROR";
-   yStatus.className="stat red";
-  }
-
-  baseSummary="Scan error: "+error.message+" | Previous results may become stale.";
-  document.getElementById("summary").textContent=baseSummary;
-
-  render();
+  setStatus("binanceStatus","ERROR",false);setStatus("bybitStatus","ERROR",false);
+  baseSummary="Scan error: "+error.message+". No new opportunities accepted.";
+  document.getElementById("summary").textContent=baseSummary;opportunities=[];render();
  }
 }
-
 function render(){
  const q=document.getElementById("search").value.toUpperCase().trim();
  const minNet=Math.max(0,Number(document.getElementById("minNetProfit").value)||0);
  const showLosses=document.getElementById("showLosses").checked;
  const showStale=document.getElementById("showStale").checked;
-
- const freshRows=opportunities.filter(x=>
-  Date.now()-x.scannedAt<=STALE_AFTER_MS
- );
+ const fresh=opportunities.filter(x=>Date.now()-x.scannedAt<=STALE_AFTER_MS).length;
  const rows=opportunities.filter(x=>{
-  if(!x.symbol.includes(q)) return false;
-
-  const isStale=Date.now()-x.scannedAt>STALE_AFTER_MS;
-  if(isStale && !showStale) return false;
-
-  const p=getProfitData(x);
-  if(!p) return false;
-
-  if(p.net<0 && !showLosses) return false;
-  if(p.net>=0 && p.net<minNet) return false;
-
-  return true;
+  if(!x.symbol.includes(q))return false;
+  const stale=Date.now()-x.scannedAt>STALE_AFTER_MS;if(stale&&!showStale)return false;
+  const p=getProfitData(x);if(!p)return false;
+  if(p.net<0&&!showLosses)return false;if(p.net>=0&&p.net<minNet)return false;return true;
  });
-
- document.getElementById("opportunities").innerHTML=
- rows.map(x=>{
-  const index=opportunities.indexOf(x);
-  const p=getProfitData(x);
-  const age=Math.max(0,Math.floor((Date.now()-x.scannedAt)/1000));
-  const isStale=age*1000>STALE_AFTER_MS;
-
-  const status=isStale?"STALE":
-   p.net>=0 ? "PROFITABLE":"LOSS";
-
-  const statusClass=isStale?"yellow":
-   p.net>=0 ? "green":"red";
-
-  return `
-   <tr>
-    <td>${x.symbol}</td>
-    <td>${x.buy}</td>
-    <td>${fmt(x.buyPrice)}</td>
-    <td>${x.sell}</td>
-    <td>${fmt(x.sellPrice)}</td>
-    <td>
-     ${x.spread.toFixed(4)}%
-     <br>
-     <span class="${statusClass}">${status}</span>
-     <br>
-     <small>Net: ${fmt(p.net)} USDT (${p.netReturn.toFixed(3)}%)</small>
-    </td>
-    <td>${age}s</td>
-    <td>
-     <button onclick="selectOpportunity(${index})" ${isStale?"disabled":""}>CALCULATE</button>
-    </td>
-   </tr>
-  `;
- }).join("") ||
- "<tr><td colspan='8'>No opportunities match the current quality filters.</td></tr>";
-
- document.getElementById("summary").textContent=baseSummary+
-  " | Fresh: "+freshRows.length+
-  " | Showing: "+rows.length+
-  " | Min net: "+minNet.toFixed(2)+" USDT";
+ document.getElementById("opportunities").innerHTML=rows.map(x=>{
+  const index=opportunities.indexOf(x),p=getProfitData(x),age=Math.max(0,Math.floor((Date.now()-x.scannedAt)/1000)),stale=age*1000>STALE_AFTER_MS;
+  const status=stale?"STALE":p.net>0?"EST. NET POSITIVE":"EST. NET NEGATIVE";
+  const cls=stale?"yellow":p.net>0?"green":"red";
+  return `<tr><td>${x.symbol}</td><td>${x.buy}</td><td>${fmt(x.buyPrice)}</td><td>${x.sell}</td><td>${fmt(x.sellPrice)}</td><td>${x.spread.toFixed(4)}%<br><span class="${cls}">${status}</span><br><small>Est. net: ${fmt(p.net)} USDT (${p.netReturn.toFixed(3)}%)</small></td><td>${age}s</td><td><button onclick="selectOpportunity(${index})" ${stale?"disabled":""}>CALCULATE</button></td></tr>`;
+ }).join("")||"<tr><td colspan='8'>No validated opportunities match these filters.</td></tr>";
+ document.getElementById("summary").textContent=baseSummary+" | Fresh: "+fresh+" | Showing: "+rows.length+" | Min net: "+minNet.toFixed(2)+" USDT";
 }
-
 function selectOpportunity(index){
- const item=opportunities[index];
- if(!item || Date.now()-item.scannedAt>STALE_AFTER_MS){
-  alert("This opportunity is stale. Wait for the next successful scan.");
-  return;
- }
- selectedOpportunity=item;
- calculateProfit();
-
- document.getElementById("selectedPair").scrollIntoView({
-  behavior:"smooth",
-  block:"center"
- });
+ const item=opportunities[index];if(!item||item.validation!=="PASS"||Date.now()-item.scannedAt>STALE_AFTER_MS){alert("Not validated or stale. Wait for a fresh successful scan.");return;}
+ selectedOpportunity=item;calculateProfit();document.getElementById("selectedPair").scrollIntoView({behavior:"smooth",block:"center"});
 }
-
 function calculateProfit(){
- if(!selectedOpportunity) return;
-
- const p=getProfitData(selectedOpportunity);
-
- if(!p){
-  document.getElementById("netProfit").textContent="Check inputs";
-  return;
- }
-
- document.getElementById("selectedPair").textContent=
-  selectedOpportunity.symbol;
-
- document.getElementById("selectedDirection").textContent=
-  "BUY "+selectedOpportunity.buy+
-  " | SELL "+selectedOpportunity.sell+
-  " | Executable spread: "+
-  selectedOpportunity.spread.toFixed(4)+"%";
-
- document.getElementById("notional").textContent=
-  fmt(p.notional)+" USDT";
-
- document.getElementById("grossProfit").textContent=
-  fmt(p.gross)+" USDT";
-
- document.getElementById("totalCosts").textContent=
-  fmt(p.costs)+" USDT";
-
- const netElement=document.getElementById("netProfit");
-
- netElement.textContent=fmt(p.net)+" USDT";
- netElement.className="stat "+(p.net>=0?"green":"red");
-
- document.getElementById("netPercent").textContent=
-  "Estimated net return on total capital: "+
-  p.netReturn.toFixed(4)+"% | "+
-  (p.net>=0?"PROFITABLE":"LOSS");
-
- document.getElementById("feeBreakdown").textContent=
-  "Trading fees: "+fmt(p.fees)+
-  " | Slippage: "+fmt(p.slipCost)+
-  " | Funding estimate: "+fmt(p.fundingCost);
+ if(!selectedOpportunity)return;const p=getProfitData(selectedOpportunity);if(!p){document.getElementById("netProfit").textContent="Check inputs";return;}
+ document.getElementById("selectedPair").textContent=selectedOpportunity.symbol+" | VALIDATION PASS";
+ document.getElementById("selectedDirection").textContent="BUY "+selectedOpportunity.buy+" | SELL "+selectedOpportunity.sell+" | Same base quantity: "+fmt(p.qty)+" "+selectedOpportunity.baseAsset+" | Estimated spread: "+selectedOpportunity.spread.toFixed(4)+"%";
+ document.getElementById("notional").textContent=fmt(p.buyNotional)+" buy / "+fmt(p.sellNotional)+" sell USDT";
+ document.getElementById("grossProfit").textContent=fmt(p.gross)+" USDT";
+ document.getElementById("totalCosts").textContent=fmt(p.costs)+" USDT";
+ const ne=document.getElementById("netProfit");ne.textContent=fmt(p.net)+" USDT";ne.className="stat "+(p.net>0?"green":"red");
+ document.getElementById("netPercent").textContent="Estimated net return on total capital: "+p.netReturn.toFixed(4)+"% | estimate only";
+ document.getElementById("feeBreakdown").textContent="Estimated round-trip fees: "+fmt(p.fees)+" | Slippage: "+fmt(p.slipCost)+" | Funding: "+fmt(p.fundingCost);
 }
-
 document.getElementById("search").addEventListener("input",render);
 document.getElementById("minNetProfit").addEventListener("input",render);
 document.getElementById("showLosses").addEventListener("change",render);
 document.getElementById("showStale").addEventListener("change",render);
+["capital","leverage","binanceFee","bybitFee","slippage","funding"].forEach(id=>document.getElementById(id).addEventListener("input",()=>{calculateProfit();render();}));
+scanMarkets();setInterval(scanMarkets,10000);setInterval(render,5000);
 
-["capital","leverage","binanceFee","bybitFee","slippage","funding"]
-.forEach(id=>{
- document.getElementById(id).addEventListener("input",()=>{
-  calculateProfit();
-  render();
- });
-});
-
-scanMarkets();
-setInterval(scanMarkets,10000);
-setInterval(render,5000);
 </script>
 
 </body>
