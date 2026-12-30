@@ -1,9 +1,10 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI Futures Arbitrage Finder</title>
+<title>AI Futures Arbitrage Finder V4.3</title>
 
 <style>
 *{box-sizing:border-box}
@@ -44,7 +45,7 @@ th{color:#91a1bd}
 <div class="container">
 
 <h1>⚡ AI FUTURES ARBITRAGE FINDER</h1>
-<p class="sub">MULTI-EXCHANGE FUTURES SCANNER</p>
+<p class="sub">MULTI-EXCHANGE FUTURES SCANNER | V4.3 EXECUTION SIMULATOR</p>
 
 <div class="grid">
 <div class="card">
@@ -95,11 +96,12 @@ th{color:#91a1bd}
 <th>SELL BID</th>
 <th>GROSS SPREAD</th>
 <th>DATA AGE</th>
+<th>DEPTH</th>
 <th>ACTION</th>
 </tr>
 </thead>
 <tbody id="opportunities">
-<tr><td colspan="8">Loading market data...</td></tr>
+<tr><td colspan="9">Loading market data...</td></tr>
 </tbody>
 </table>
 </div>
@@ -107,7 +109,7 @@ th{color:#91a1bd}
 
 <div class="card">
 <h3>💰 Net Profit Calculator</h3>
-<p class="sub">Select any opportunity above to calculate estimated profit.</p>
+<p class="sub">Live order-book VWAP simulation for the selected quantity. Simulation only — no orders are sent.</p>
 
 <div class="fields">
 <div class="field">
@@ -172,22 +174,34 @@ Slippage and funding are estimated costs for the complete trade.
 
 <p class="small" id="netPercent">Net return: --</p>
 <p class="small" id="feeBreakdown">Trading fees: --</p>
+<div class="result" id="executionPanel">
+ <p class="small">LIVE EXECUTION SIMULATION</p>
+ <div class="grid">
+  <div><div class="label">BUY VWAP / TOP ASK</div><div class="stat" id="buyVwapDetail">--</div></div>
+  <div><div class="label">SELL VWAP / TOP BID</div><div class="stat" id="sellVwapDetail">--</div></div>
+  <div><div class="label">BUY DEPTH COVERAGE</div><div class="stat" id="buyCoverage">--</div></div>
+  <div><div class="label">SELL DEPTH COVERAGE</div><div class="stat" id="sellCoverage">--</div></div>
+  <div><div class="label">BUY VWAP IMPACT</div><div class="stat" id="buyImpact">--</div></div>
+  <div><div class="label">SELL VWAP IMPACT</div><div class="stat" id="sellImpact">--</div></div>
+ </div>
+ <p class="small" id="executionStatus">Select a fresh opportunity to run the simulation.</p>
+</div>
 </div>
 </div>
 
 <div class="card">
 <h3>📊 Scanner Information</h3>
-<p class="sub">Public Binance and Bybit linear perpetual data. Contract metadata, base/quote assets, mark/index prices, local book spread and equal base-quantity depth are checked before a row is accepted.</p>
+<p class="sub">Public Binance and Bybit linear perpetual data. Matching contract metadata, quantity-step compatibility, mark/index sanity and order-book VWAP depth are checked. The simulator models entry spread and estimated costs; it does not send orders or guarantee fills.</p>
 <p class="sub" id="updated">Waiting for first scan...</p>
 <p class="sub">Automatic refresh: 10 seconds | Data is treated as stale after 30 seconds.</p>
 <button onclick="scanMarkets()">REFRESH NOW</button>
 </div>
 
 <div class="notice">
-SAFETY: A validated row only means basic public-data and contract checks passed; it is NOT proof that both orders can execute or that profit is guaranteed. Fees are editable estimates, funding and slippage are assumptions, and latency, queue position, partial fills, margin, liquidation, taxes and exchange outages are not fully modeled. This scanner never places trades. Scan age is browser-side, not an exchange-synchronized timestamp. Paper-test and independently verify both order books before considering any trade.
+SAFETY: This is a public-data execution simulator, NOT an order router. It estimates VWAP from current visible order-book levels and checks displayed depth for the selected quantity. It cannot guarantee fills: books can change, orders can partially fill, latency/queue position matter, and funding, margin, liquidation, exchange fees, taxes and closing-price risk are not fully modeled. The displayed gross spread is an entry snapshot, not guaranteed realized profit. No real orders or API keys are used. Paper-test only.
 </div>
 
-<p class="sub">AI FUTURES ARBITRAGE FINDER | VERSION 4.2 - CONTRACT & PRICE VALIDATION</p>
+<p class="sub">AI FUTURES ARBITRAGE FINDER | VERSION 4.3 - LIVE ORDER-BOOK EXECUTION SIMULATOR</p>
 </div>
 
 
@@ -199,7 +213,8 @@ const STALE_AFTER_MS=30000;
 const MAX_CROSS_MARKET_GAP_PCT=5;
 const MAX_LOCAL_BOOK_SPREAD_PCT=2;
 const MAX_EXECUTION_SPREAD_PCT=5;
-const MAX_DEPTH_CANDIDATES=12;
+const MAX_DEPTH_CANDIDATES=30;
+const MIN_DEPTH_COVERAGE=0.999999;
 
 const fmt = n => Number(n).toLocaleString("en-US",{maximumFractionDigits:8});
 async function getJson(url){
@@ -223,7 +238,7 @@ function getProfitData(item){
  const p=getInputs();
  if(!Object.values(p).every(Number.isFinite)||p.capital<=0||p.leverage<=0||p.leverage>3||p.binanceFee<0||p.bybitFee<0||p.slippage<0||p.funding<0) return null;
  const targetNotional=(p.capital/2)*p.leverage;
- const qty=targetNotional/item.referencePrice;
+ const qty=item.commonStep?floorStep(targetNotional/item.referencePrice,item.commonStep):targetNotional/item.referencePrice;
  const buyNotional=qty*item.buyPrice;
  const sellNotional=qty*item.sellPrice;
  const gross=qty*(item.sellPrice-item.buyPrice);
@@ -248,9 +263,19 @@ function getVWAPByQty(levels,targetQty){
   totalValue+=used*price;filled+=used;remaining-=used;
   if(remaining<=Math.max(targetQty*1e-8,1e-12)) break;
  }
- if(remaining>Math.max(targetQty*0.001,1e-10)||filled<=0) return null;
- return {price:totalValue/filled,value:totalValue,qty:filled};
+ if(remaining>Math.max(targetQty*(1-MIN_DEPTH_COVERAGE),1e-12)||filled<=0) return null;
+ const topPrice=Number(levels?.[0]?.[0]);
+ return {price:totalValue/filled,value:totalValue,qty:filled,topPrice,coverage:Math.min(1,filled/targetQty)};
 }
+function decimalPlaces(n){const x=String(n).toLowerCase();if(x.includes("e-"))return Number(x.split("e-")[1]);return (x.split(".")[1]||"").length;}
+function gcd(a,b){while(b){const t=b;b=a%b;a=t;}return a;}
+function commonQtyStep(a,b){
+ const places=Math.min(12,Math.max(decimalPlaces(a),decimalPlaces(b)));
+ const scale=10**places,ai=Math.round(Number(a)*scale),bi=Math.round(Number(b)*scale);
+ if(!ai||!bi)return Math.max(Number(a)||0,Number(b)||0);
+ return (ai/gcd(ai,bi)*bi)/scale;
+}
+function floorStep(qty,step){return step>0?Math.floor((qty+step*1e-9)/step)*step:qty;}
 function setStatus(id,text,ok){const el=document.getElementById(id);el.textContent=text;el.className="stat "+(ok?"green":"red");}
 
 async function scanMarkets(){
@@ -277,7 +302,11 @@ async function scanMarkets(){
   const candidates=[];
   for(const [symbol,bm] of bMeta){
    const ym=yMeta.get(symbol),bb=bBook.get(symbol),yt=yTicker.get(symbol),ms=bMark.get(symbol),stats=bStats.get(symbol);
-   if(!ym||!bb||!yt||!ms||bm.baseAsset!==ym.baseCoin||bm.quoteAsset!==ym.quoteCoin||bm.baseAsset!==ym.baseCoin){metadataRejected++;continue;}
+   if(!ym||!bb||!yt||!ms||bm.baseAsset!==ym.baseCoin||bm.quoteAsset!==ym.quoteCoin){metadataRejected++;continue;}
+   const bLot=(bm.filters||[]).find(f=>f.filterType==="LOT_SIZE");
+   const bStep=Number(bLot?.stepSize||0),bMin=Number(bLot?.minQty||0);
+   const yStep=Number(ym.lotSizeFilter?.qtyStep||0),yMin=Number(ym.lotSizeFilter?.minOrderQty||0);
+   if(!(bStep>0&&yStep>0)){metadataRejected++;continue;}
    common++;
    const bBid=Number(bb.bidPrice),bAsk=Number(bb.askPrice),yBid=Number(yt.bid1Price),yAsk=Number(yt.ask1Price);
    const bMarkPrice=Number(ms.markPrice),yMarkPrice=Number(yt.markPrice),bIndex=Number(ms.indexPrice),yIndex=Number(yt.indexPrice);
@@ -290,7 +319,7 @@ async function scanMarkets(){
    if(localB>MAX_LOCAL_BOOK_SPREAD_PCT||localY>MAX_LOCAL_BOOK_SPREAD_PCT||crossGap>MAX_CROSS_MARKET_GAP_PCT||markBookGap>MAX_CROSS_MARKET_GAP_PCT||indexGap>MAX_CROSS_MARKET_GAP_PCT){priceRejected++;continue;}
    const s1=(yBid-bAsk)/bAsk*100,s2=(bBid-yAsk)/yAsk*100;
    const score=Math.max(s1,s2);
-   candidates.push({symbol,referencePrice:(bMarkPrice+yMarkPrice)/2,score,baseAsset:bm.baseAsset,volumeB:Number(stats?.quoteVolume||0),volumeY:Number(yt.turnover24h||0)});
+   candidates.push({symbol,referencePrice:(bMarkPrice+yMarkPrice)/2,score,baseAsset:bm.baseAsset,volumeB:Number(stats?.quoteVolume||0),volumeY:Number(yt.turnover24h||0),bStep,yStep,bMin,yMin,commonStep:commonQtyStep(bStep,yStep)});
   }
   candidates.sort((a,b)=>b.score-a.score);
   const selected=candidates.slice(0,MAX_DEPTH_CANDIDATES);
@@ -312,17 +341,19 @@ async function scanMarkets(){
    const {item,bd,yd}=result.value;
    if(!Array.isArray(bd.asks)||!Array.isArray(bd.bids)||!Array.isArray(yd.a)||!Array.isArray(yd.b)) continue;
    // Hedge equal base-asset quantity on both venues, not equal USDT spend.
-   const qty=targetNotional/item.referencePrice;
+   const rawQty=targetNotional/item.referencePrice;
+   const qty=floorStep(rawQty,item.commonStep);
+   if(!(qty>0)||qty<item.bMin||qty<item.yMin) return {item,invalid:"Quantity below exchange minimum or invalid step"};
    const directions=[
     {buy:"Binance",sell:"Bybit",buyBook:bd.asks,sellBook:yd.b},
     {buy:"Bybit",sell:"Binance",buyBook:yd.a,sellBook:bd.b}
    ];
    for(const d of directions){
     const buy=getVWAPByQty(d.buyBook,qty),sell=getVWAPByQty(d.sellBook,qty);
-    if(!buy||!sell) continue;
+    if(!buy||!sell||buy.coverage<MIN_DEPTH_COVERAGE||sell.coverage<MIN_DEPTH_COVERAGE) continue;
     const spread=(sell.price-buy.price)/buy.price*100;
     if(!Number.isFinite(spread)||Math.abs(spread)>MAX_EXECUTION_SPREAD_PCT) continue;
-    opportunities.push({symbol:item.symbol,buy:d.buy,sell:d.sell,buyPrice:buy.price,sellPrice:sell.price,spread,referencePrice:item.referencePrice,baseQty:qty,baseAsset:item.baseAsset,validation:"PASS",scannedAt:completedAt});
+    opportunities.push({symbol:item.symbol,buy:d.buy,sell:d.sell,buyPrice:buy.price,sellPrice:sell.price,spread,referencePrice:item.referencePrice,baseQty:qty,baseAsset:item.baseAsset,validation:"PASS",scannedAt:completedAt,buyTopPrice:buy.topPrice,sellTopPrice:sell.topPrice,buyFilled:buy.qty,sellFilled:sell.qty,buyCoverage:buy.coverage,sellCoverage:sell.coverage,buyDepthValue:buy.value,sellDepthValue:sell.value,buyImpactPct:Math.abs((buy.price-buy.topPrice)/buy.topPrice*100),sellImpactPct:Math.abs((sell.price-sell.topPrice)/sell.topPrice*100),commonStep:item.commonStep});
    }
   }
   opportunities.sort((a,b)=>(getProfitData(b)?.net??-Infinity)-(getProfitData(a)?.net??-Infinity));
@@ -357,8 +388,8 @@ function render(){
   const index=opportunities.indexOf(x),p=getProfitData(x),age=Math.max(0,Math.floor((Date.now()-x.scannedAt)/1000)),stale=age*1000>STALE_AFTER_MS;
   const status=stale?"STALE":p.net>0?"EST. NET POSITIVE":"EST. NET NEGATIVE";
   const cls=stale?"yellow":p.net>0?"green":"red";
-  return `<tr><td>${x.symbol}</td><td>${x.buy}</td><td>${fmt(x.buyPrice)}</td><td>${x.sell}</td><td>${fmt(x.sellPrice)}</td><td>${x.spread.toFixed(4)}%<br><span class="${cls}">${status}</span><br><small>Est. net: ${fmt(p.net)} USDT (${p.netReturn.toFixed(3)}%)</small></td><td>${age}s</td><td><button onclick="selectOpportunity(${index})" ${stale?"disabled":""}>CALCULATE</button></td></tr>`;
- }).join("")||"<tr><td colspan='8'>No validated opportunities match these filters.</td></tr>";
+  return `<tr><td>${x.symbol}</td><td>${x.buy}</td><td>${fmt(x.buyPrice)}</td><td>${x.sell}</td><td>${fmt(x.sellPrice)}</td><td>${x.spread.toFixed(4)}%<br><span class="${cls}">${status}</span><br><small>Est. net: ${fmt(p.net)} USDT (${p.netReturn.toFixed(3)}%)</small></td><td>${age}s</td><td>${(Math.min(x.buyCoverage,x.sellCoverage)*100).toFixed(3)}%</td><td><button onclick="selectOpportunity(${index})" ${stale?"disabled":""}>SIMULATE</button></td></tr>`;
+ }).join("")||"<tr><td colspan='9'>No validated opportunities match these filters.</td></tr>";
  document.getElementById("summary").textContent=baseSummary+" | Fresh: "+fresh+" | Showing: "+rows.length+" | Min net: "+minNet.toFixed(2)+" USDT";
 }
 function selectOpportunity(index){
@@ -367,6 +398,8 @@ function selectOpportunity(index){
 }
 function calculateProfit(){
  if(!selectedOpportunity)return;const p=getProfitData(selectedOpportunity);if(!p){document.getElementById("netProfit").textContent="Check inputs";return;}
+ if(Date.now()-selectedOpportunity.scannedAt>STALE_AFTER_MS){document.getElementById("executionStatus").textContent="STALE BOOK — refresh before trusting this simulation.";document.getElementById("netProfit").textContent="STALE DATA";return;}
+ if(p.qty>selectedOpportunity.baseQty*(1+1e-8)){document.getElementById("executionStatus").textContent="Requested size exceeds the quantity whose depth was checked. Refresh the scan to validate this size.";document.getElementById("netProfit").textContent="DEPTH NOT VALIDATED";return;}
  document.getElementById("selectedPair").textContent=selectedOpportunity.symbol+" | VALIDATION PASS";
  document.getElementById("selectedDirection").textContent="BUY "+selectedOpportunity.buy+" | SELL "+selectedOpportunity.sell+" | Same base quantity: "+fmt(p.qty)+" "+selectedOpportunity.baseAsset+" | Estimated spread: "+selectedOpportunity.spread.toFixed(4)+"%";
  document.getElementById("notional").textContent=fmt(p.buyNotional)+" buy / "+fmt(p.sellNotional)+" sell USDT";
@@ -374,12 +407,22 @@ function calculateProfit(){
  document.getElementById("totalCosts").textContent=fmt(p.costs)+" USDT";
  const ne=document.getElementById("netProfit");ne.textContent=fmt(p.net)+" USDT";ne.className="stat "+(p.net>0?"green":"red");
  document.getElementById("netPercent").textContent="Estimated net return on total capital: "+p.netReturn.toFixed(4)+"% | estimate only";
- document.getElementById("feeBreakdown").textContent="Estimated round-trip fees: "+fmt(p.fees)+" | Slippage: "+fmt(p.slipCost)+" | Funding: "+fmt(p.fundingCost);
+ document.getElementById("feeBreakdown").textContent="Estimated round-trip fees: "+fmt(p.fees)+" | Additional safety buffer: "+fmt(p.slipCost)+" | Funding assumption: "+fmt(p.fundingCost);
+ document.getElementById("buyVwapDetail").textContent=fmt(selectedOpportunity.buyPrice)+" / "+fmt(selectedOpportunity.buyTopPrice);
+ document.getElementById("sellVwapDetail").textContent=fmt(selectedOpportunity.sellPrice)+" / "+fmt(selectedOpportunity.sellTopPrice);
+ document.getElementById("buyCoverage").textContent=(selectedOpportunity.buyCoverage*100).toFixed(4)+"% ("+fmt(selectedOpportunity.buyFilled)+" "+selectedOpportunity.baseAsset+")";
+ document.getElementById("sellCoverage").textContent=(selectedOpportunity.sellCoverage*100).toFixed(4)+"% ("+fmt(selectedOpportunity.sellFilled)+" "+selectedOpportunity.baseAsset+")";
+ document.getElementById("buyImpact").textContent=selectedOpportunity.buyImpactPct.toFixed(5)+"%";
+ document.getElementById("sellImpact").textContent=selectedOpportunity.sellImpactPct.toFixed(5)+"%";
+ document.getElementById("executionStatus").textContent="DEPTH CHECK PASS — common quantity step: "+selectedOpportunity.commonStep+" | Both books showed the requested size at scan time. This is not a fill guarantee.";
 }
+let rescanTimer=null;
+function scheduleRescan(){clearTimeout(rescanTimer);rescanTimer=setTimeout(()=>scanMarkets(),700);}
 document.getElementById("search").addEventListener("input",render);
 document.getElementById("minNetProfit").addEventListener("input",render);
 document.getElementById("showLosses").addEventListener("change",render);
 document.getElementById("showStale").addEventListener("change",render);
+["capital","leverage"].forEach(id=>document.getElementById(id).addEventListener("change",scheduleRescan));
 ["capital","leverage","binanceFee","bybitFee","slippage","funding"].forEach(id=>document.getElementById(id).addEventListener("input",()=>{calculateProfit();render();}));
 scanMarkets();setInterval(scanMarkets,10000);setInterval(render,5000);
 
