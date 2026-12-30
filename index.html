@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -30,10 +29,13 @@ th{color:#91a1bd}
 .field label{font-size:12px;color:#91a1bd}
 .result{background:#080d18;padding:12px;border-radius:8px;margin-top:10px}
 .small{font-size:12px;color:#91a1bd;line-height:1.6}
+.filter-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end;margin:12px 0}
+.checkline{display:flex;gap:8px;align-items:center;color:#cbd6eb;font-size:12px;margin:8px 0}
+.checkline input{width:auto;margin:0}
 @media(max-width:550px){
  h1{font-size:19px}
  .stat{font-size:18px}
- .fields{grid-template-columns:1fr}
+ .fields,.filter-row{grid-template-columns:1fr}
 }
 </style>
 </head>
@@ -69,6 +71,17 @@ th{color:#91a1bd}
 
 <input id="search" placeholder="Search BTCUSDT, ETHUSDT...">
 
+<div class="filter-row">
+ <div class="field">
+  <label for="minNetProfit">Minimum net profit (USDT)</label>
+  <input id="minNetProfit" type="number" value="0" min="0" step="0.01">
+ </div>
+ <div>
+  <label class="checkline"><input id="showLosses" type="checkbox"> Show loss-making opportunities</label>
+  <label class="checkline"><input id="showStale" type="checkbox"> Show stale opportunities</label>
+ </div>
+</div>
+
 <p class="sub" id="summary">Loading markets...</p>
 
 <div class="table-wrap">
@@ -81,11 +94,12 @@ th{color:#91a1bd}
 <th>SELL EXCHANGE</th>
 <th>SELL BID</th>
 <th>GROSS SPREAD</th>
+<th>DATA AGE</th>
 <th>ACTION</th>
 </tr>
 </thead>
 <tbody id="opportunities">
-<tr><td colspan="7">Loading market data...</td></tr>
+<tr><td colspan="8">Loading market data...</td></tr>
 </tbody>
 </table>
 </div>
@@ -165,21 +179,23 @@ Slippage and funding are estimated costs for the complete trade.
 <h3>📊 Scanner Information</h3>
 <p class="sub">Binance and Bybit public USDT-M Futures ticker data.</p>
 <p class="sub" id="updated">Waiting for first scan...</p>
-<p class="sub">Automatic refresh: 10 seconds</p>
+<p class="sub">Automatic refresh: 10 seconds | Data is treated as stale after 30 seconds.</p>
 <button onclick="scanMarkets()">REFRESH NOW</button>
 </div>
 
 <div class="notice">
-IMPORTANT: Net profit is an estimate, not guaranteed profit. Contract specifications, order-book depth, actual execution prices, funding timing, exchange fees, liquidation risk, taxes and other costs can change the result. This scanner does not place trades.
+IMPORTANT: Net profit is an estimate, not guaranteed profit. Contract specifications, order-book depth, actual execution prices, funding timing, exchange fees, liquidation risk, taxes and other costs can change the result. This scanner does not place trades. Opportunity freshness is based on the time this browser completed its scan, not an exchange-provided synchronized timestamp.
 </div>
 
-<p class="sub">AI FUTURES ARBITRAGE FINDER | VERSION 3.0</p>
+<p class="sub">AI FUTURES ARBITRAGE FINDER | VERSION 4.1 - QUALITY FILTER</p>
 </div>
 
 
 <script>
 let opportunities=[];
 let selectedOpportunity=null;
+let baseSummary="Loading markets...";
+const STALE_AFTER_MS=30000;
 
 const fmt = n => Number(n).toLocaleString("en-US",{
  maximumFractionDigits:8
@@ -373,6 +389,7 @@ async function scanMarkets(){
   const capital=Number(document.getElementById("capital").value);
   const leverage=Number(document.getElementById("leverage").value);
   const target=(capital/2)*leverage;
+  const completedAt=Date.now();
 
   for(const result of depthResults){
    if(result.status!=="fulfilled") continue;
@@ -401,7 +418,8 @@ async function scanMarkets(){
      buyPrice:binanceBuy.price,
      sellPrice:bybitSell.price,
      spread,
-     depth:"OK"
+     depth:"OK",
+     scannedAt:completedAt
     });
    }
 
@@ -417,7 +435,8 @@ async function scanMarkets(){
      buyPrice:bybitBuy.price,
      sellPrice:binanceSell.price,
      spread,
-     depth:"OK"
+     depth:"OK",
+     scannedAt:completedAt
     });
    }
   }
@@ -431,15 +450,16 @@ async function scanMarkets(){
   const matching=[...binanceMap.keys()]
    .filter(x=>bybitMap.has(x)).length;
 
-  document.getElementById("summary").textContent=
+  baseSummary=
    "Binance: "+binanceMap.size+
    " | Bybit: "+bybitMap.size+
    " | Matching: "+matching+
    " | Depth checked: "+selected.length+
-   " | Executable opportunities: "+opportunities.length;
+   " | Depth-verified directions: "+opportunities.length;
 
+  document.getElementById("summary").textContent=baseSummary;
   document.getElementById("updated").textContent=
-   "Last scan: "+new Date().toLocaleTimeString();
+   "Last successful scan: "+new Date(completedAt).toLocaleTimeString();
 
   render();
 
@@ -453,6 +473,11 @@ async function scanMarkets(){
    if(updated){
     selectedOpportunity=updated;
     calculateProfit();
+   } else {
+    selectedOpportunity=null;
+    document.getElementById("selectedPair").textContent="No current selection";
+    document.getElementById("selectedDirection").textContent=
+     "The previously selected opportunity is no longer in the latest scan.";
    }
   }
 
@@ -465,29 +490,48 @@ async function scanMarkets(){
    yStatus.className="stat red";
   }
 
-  document.getElementById("summary").textContent=
-   "Scan error: "+error.message;
+  baseSummary="Scan error: "+error.message+" | Previous results may become stale.";
+  document.getElementById("summary").textContent=baseSummary;
 
-  if(!opportunities.length){
-   table.innerHTML=
-    "<tr><td colspan='7'>Unable to load market/depth data. Retry shortly.</td></tr>";
-  }
+  render();
  }
 }
 
 function render(){
  const q=document.getElementById("search").value.toUpperCase().trim();
- const rows=opportunities.filter(x=>x.symbol.includes(q));
+ const minNet=Math.max(0,Number(document.getElementById("minNetProfit").value)||0);
+ const showLosses=document.getElementById("showLosses").checked;
+ const showStale=document.getElementById("showStale").checked;
+
+ const freshRows=opportunities.filter(x=>
+  Date.now()-x.scannedAt<=STALE_AFTER_MS
+ );
+ const rows=opportunities.filter(x=>{
+  if(!x.symbol.includes(q)) return false;
+
+  const isStale=Date.now()-x.scannedAt>STALE_AFTER_MS;
+  if(isStale && !showStale) return false;
+
+  const p=getProfitData(x);
+  if(!p) return false;
+
+  if(p.net<0 && !showLosses) return false;
+  if(p.net>=0 && p.net<minNet) return false;
+
+  return true;
+ });
 
  document.getElementById("opportunities").innerHTML=
  rows.map(x=>{
   const index=opportunities.indexOf(x);
   const p=getProfitData(x);
+  const age=Math.max(0,Math.floor((Date.now()-x.scannedAt)/1000));
+  const isStale=age*1000>STALE_AFTER_MS;
 
-  const status=!p ? "CHECK INPUTS":
+  const status=isStale?"STALE":
    p.net>=0 ? "PROFITABLE":"LOSS";
 
-  const statusClass=!p ? "yellow":
+  const statusClass=isStale?"yellow":
    p.net>=0 ? "green":"red";
 
   return `
@@ -502,19 +546,30 @@ function render(){
      <br>
      <span class="${statusClass}">${status}</span>
      <br>
-     <small>Net: ${p ? fmt(p.net)+" USDT":"--"}</small>
+     <small>Net: ${fmt(p.net)} USDT (${p.netReturn.toFixed(3)}%)</small>
     </td>
+    <td>${age}s</td>
     <td>
-     <button onclick="selectOpportunity(${index})">CALCULATE</button>
+     <button onclick="selectOpportunity(${index})" ${isStale?"disabled":""}>CALCULATE</button>
     </td>
    </tr>
   `;
  }).join("") ||
- "<tr><td colspan='7'>No depth-verified opportunities found.</td></tr>";
+ "<tr><td colspan='8'>No opportunities match the current quality filters.</td></tr>";
+
+ document.getElementById("summary").textContent=baseSummary+
+  " | Fresh: "+freshRows.length+
+  " | Showing: "+rows.length+
+  " | Min net: "+minNet.toFixed(2)+" USDT";
 }
 
 function selectOpportunity(index){
- selectedOpportunity=opportunities[index];
+ const item=opportunities[index];
+ if(!item || Date.now()-item.scannedAt>STALE_AFTER_MS){
+  alert("This opportunity is stale. Wait for the next successful scan.");
+  return;
+ }
+ selectedOpportunity=item;
  calculateProfit();
 
  document.getElementById("selectedPair").scrollIntoView({
@@ -568,6 +623,9 @@ function calculateProfit(){
 }
 
 document.getElementById("search").addEventListener("input",render);
+document.getElementById("minNetProfit").addEventListener("input",render);
+document.getElementById("showLosses").addEventListener("change",render);
+document.getElementById("showStale").addEventListener("change",render);
 
 ["capital","leverage","binanceFee","bybitFee","slippage","funding"]
 .forEach(id=>{
@@ -579,6 +637,7 @@ document.getElementById("search").addEventListener("input",render);
 
 scanMarkets();
 setInterval(scanMarkets,10000);
+setInterval(render,5000);
 </script>
 
 </body>
