@@ -1,432 +1,755 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI Futures Arbitrage Finder V4.3</title>
-
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Futures Arbitrage Finder — V5 Paper Trading Engine</title>
 <style>
-*{box-sizing:border-box}
-body{margin:0;padding:15px;background:#080d18;color:#eaf0ff;font-family:Arial}
-.container{max-width:1200px;margin:auto}
-h1{color:#55d6a2;font-size:23px}
-.sub{color:#91a1bd;font-size:12px}
-.card{background:#121c2e;border:1px solid #263651;padding:15px;border-radius:12px;margin:14px 0}
-.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
-.stat{font-size:21px;font-weight:bold;margin-top:8px}
-.label{font-size:12px;color:#91a1bd}
-.green{color:#55d6a2}
-.red{color:#ff7777}
-.yellow{color:#f4c66b}
-input{width:100%;padding:12px;background:#080d18;color:white;border:1px solid #34445e;border-radius:8px;margin:8px 0}
-button{padding:10px;background:#19b982;color:#06140f;border:0;border-radius:8px;font-weight:bold;cursor:pointer}
-.table-wrap{overflow-x:auto}
-table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:12px}
-td,th{padding:11px 8px;border-bottom:1px solid #263651;text-align:left}
-th{color:#91a1bd}
-.notice{background:#302819;border:1px solid #68532c;padding:12px;border-radius:8px;color:#f4c66b;font-size:12px;line-height:1.6}
-.fields{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
-.field label{font-size:12px;color:#91a1bd}
-.result{background:#080d18;padding:12px;border-radius:8px;margin-top:10px}
-.small{font-size:12px;color:#91a1bd;line-height:1.6}
-.filter-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end;margin:12px 0}
-.checkline{display:flex;gap:8px;align-items:center;color:#cbd6eb;font-size:12px;margin:8px 0}
-.checkline input{width:auto;margin:0}
-@media(max-width:550px){
- h1{font-size:19px}
- .stat{font-size:18px}
- .fields,.filter-row{grid-template-columns:1fr}
-}
+  :root {
+    --bg: #0b0f17;
+    --card: #121826;
+    --card-2: #182032;
+    --border: #253047;
+    --text: #e6edf7;
+    --muted: #8b9bb4;
+    --green: #16c784;
+    --red: #ea3943;
+    --yellow: #f5b942;
+    --blue: #3b82f6;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+  body { background: var(--bg); color: var(--text); padding: 14px; font-size: 13px; }
+  .container { max-width: 1400px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  header {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 18px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+  }
+  header h1 { font-size: 18px; font-weight: 700; color: #fff; }
+  header p { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .badge {
+    padding: 5px 10px; border-radius: 999px; font-size: 11px; font-weight: 600;
+    background: var(--card-2); border: 1px solid var(--border); color: var(--muted);
+  }
+  .badge.live { color: var(--green); border-color: rgba(22,199,132,0.4); background: rgba(22,199,132,0.1); }
+  .badge.err { color: var(--red); border-color: rgba(234,57,67,0.4); background: rgba(234,57,67,0.1); }
+  .badge.warn { color: var(--yellow); border-color: rgba(245,185,66,0.4); background: rgba(245,185,66,0.1); }
+  .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px;
+  }
+  .card-title { font-size: 13px; font-weight: 700; margin-bottom: 10px; color: #fff; display: flex; justify-content: space-between; align-items: center; }
+  .stat-label { color: var(--muted); font-size: 11px; margin-bottom: 4px; }
+  .stat-val { font-size: 20px; font-weight: 700; }
+  .pos { color: var(--green); }
+  .neg { color: var(--red); }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+  .field { display: flex; flex-direction: column; gap: 4px; min-width: 115px; }
+  .field label { font-size: 11px; color: var(--muted); }
+  .field input, .field select {
+    background: var(--card-2); border: 1px solid var(--border); color: var(--text);
+    padding: 6px 8px; border-radius: 6px; font-size: 12px; outline: none;
+  }
+  .btn {
+    padding: 8px 14px; border-radius: 6px; border: none; font-weight: 600; font-size: 12px;
+    cursor: pointer; transition: 0.15s;
+  }
+  .btn-green { background: var(--green); color: #052014; }
+  .btn-red { background: var(--red); color: #fff; }
+  .btn-blue { background: var(--blue); color: #fff; }
+  .btn-gray { background: var(--card-2); color: var(--text); border: 1px solid var(--border); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; white-space: nowrap; }
+  th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; background: var(--card-2); position: sticky; top: 0; }
+  tr:hover td { background: rgba(255,255,255,0.02); }
+  .note {
+    background: rgba(245,185,66,0.08); border: 1px solid rgba(245,185,66,0.3);
+    color: #f9d98c; padding: 10px 12px; border-radius: 8px; font-size: 12px; line-height: 1.5;
+  }
+  .log-box {
+    background: #080c12; border: 1px solid var(--border); border-radius: 6px;
+    padding: 8px 10px; max-height: 150px; overflow-y: auto; font-family: monospace; font-size: 11px; color: #b8c7de;
+  }
+  .log-line { padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,0.04); }
+  .pill { padding: 2px 7px; border-radius: 4px; font-size: 10px; font-weight: 700; }
+  .pill-buy { background: rgba(22,199,132,0.15); color: var(--green); }
+  .pill-sell { background: rgba(234,57,67,0.15); color: var(--red); }
 </style>
 </head>
-
 <body>
 <div class="container">
+  <header>
+    <div>
+      <h1>AI Futures Arbitrage Finder — V5 Paper Trading</h1>
+      <p>Binance Futures ↔ Bybit Futures | Live Order Book VWAP Simulation (No Real Orders)</p>
+    </div>
+    <div class="badges">
+      <span id="bnStatus" class="badge">Binance: Connecting...</span>
+      <span id="bbStatus" class="badge">Bybit: Connecting...</span>
+      <span id="engineStatus" class="badge warn">Auto Paper: OFF</span>
+      <span id="lastUpdate" class="badge">Updated: --</span>
+    </div>
+  </header>
 
-<h1>⚡ AI FUTURES ARBITRAGE FINDER</h1>
-<p class="sub">MULTI-EXCHANGE FUTURES SCANNER | V4.3 EXECUTION SIMULATOR</p>
+  <div class="note">
+    <strong>Simulation Mode (V5):</strong> यह केवल Paper Trading है—कोई Real Money Order नहीं लगता। ये शुरुआती Simulation Settings हैं, आपके वास्तविक Exchange Account Fees नहीं। Entry और Exit दोनों Exchanges के लाइव Order Books के आधार पर simulate होते हैं।
+  </div>
 
-<div class="grid">
-<div class="card">
-<div class="label">STARTING CAPITAL</div>
-<div class="stat">100 USDT</div>
-</div>
-<div class="card">
-<div class="label">MAX LEVERAGE</div>
-<div class="stat">3x</div>
-</div>
-<div class="card">
-<div class="label">BINANCE</div>
-<div class="stat yellow" id="binanceStatus">CONNECTING</div>
-</div>
-<div class="card">
-<div class="label">BYBIT</div>
-<div class="stat yellow" id="bybitStatus">CONNECTING</div>
-</div>
-</div>
+  <!-- Stats -->
+  <div class="grid-4">
+    <div class="card">
+      <div class="stat-label">Virtual Equity (Starting: 100 USDT)</div>
+      <div id="statEquity" class="stat-val">100.00 USDT</div>
+    </div>
+    <div class="card">
+      <div class="stat-label">Realized P&amp;L (Closed Trades)</div>
+      <div id="statRealized" class="stat-val">0.00 USDT</div>
+    </div>
+    <div class="card">
+      <div class="stat-label">Open Trade Unrealized P&amp;L</div>
+      <div id="statUnrealized" class="stat-val">0.00 USDT</div>
+    </div>
+    <div class="card">
+      <div class="stat-label">Trades / Win Rate</div>
+      <div id="statWinRate" class="stat-val">0 / 0%</div>
+    </div>
+  </div>
 
-<div class="card">
-<h3>🔎 Cross Exchange Opportunities</h3>
-<p class="sub">Verified matching USDT-M linear perpetual contracts</p>
+  <!-- Engine Controls -->
+  <div class="card">
+    <div class="card-title">
+      <span>V5 Paper Trading Engine Settings</span>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button id="toggleAutoBtn" class="btn btn-green">Start Auto Paper Trading</button>
+        <button id="forceScanBtn" class="btn btn-blue">Refresh Now</button>
+        <button id="manualCloseBtn" class="btn btn-red" disabled>Close Open Trade</button>
+        <button id="resetBtn" class="btn btn-gray">Reset Paper Data</button>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="field">
+        <label>Start Capital (USDT)</label>
+        <input id="cfgCapital" type="number" step="10" value="100">
+      </div>
+      <div class="field">
+        <label>Max Leverage (x)</label>
+        <input id="cfgLeverage" type="number" min="1" max="10" step="1" value="3">
+      </div>
+      <div class="field">
+        <label>Min Net Profit (USDT)</label>
+        <input id="cfgMinProfit" type="number" step="0.05" value="0.20">
+      </div>
+      <div class="field">
+        <label>Binance Fee (%)</label>
+        <input id="cfgBnFee" type="number" step="0.005" value="0.05">
+      </div>
+      <div class="field">
+        <label>Bybit Fee (%)</label>
+        <input id="cfgBbFee" type="number" step="0.005" value="0.055">
+      </div>
+      <div class="field">
+        <label>Extra Cost (%)</label>
+        <input id="cfgExtraCost" type="number" step="0.01" value="0.04">
+      </div>
+      <div class="field">
+        <label>Stop Loss (USDT)</label>
+        <input id="cfgStopLoss" type="number" step="0.10" value="0.50">
+      </div>
+      <div class="field">
+        <label>Profit Target (USDT)</label>
+        <input id="cfgTakeProfit" type="number" step="0.10" value="0.40">
+      </div>
+      <div class="field">
+        <label>Max Hold (Minutes)</label>
+        <input id="cfgMaxHold" type="number" min="1" step="1" value="30">
+      </div>
+      <div class="field">
+        <label>Refresh (Seconds)</label>
+        <input id="cfgRefresh" type="number" min="5" step="1" value="10">
+      </div>
+    </div>
+  </div>
 
-<input id="search" placeholder="Search BTCUSDT, ETHUSDT...">
+  <!-- Open Trade Monitor -->
+  <div class="card">
+    <div class="card-title">
+      <span>Open Paper Trade Monitor (One Open Trade at a Time)</span>
+      <span id="openHoldTimer" class="badge">No Open Trade</span>
+    </div>
+    <div id="openTradeBox" style="color: var(--muted); font-size: 12px;">
+      अभी कोई Open Paper Trade नहीं है। जब Auto Paper Trading ON होगा और Order Book चेक पास होगा, तो Trade अपने-आप खुलेगा।
+    </div>
+  </div>
 
-<div class="filter-row">
- <div class="field">
-  <label for="minNetProfit">Minimum net profit (USDT)</label>
-  <input id="minNetProfit" type="number" value="0" min="0" step="0.01">
- </div>
- <div>
-  <label class="checkline"><input id="showLosses" type="checkbox"> Show loss-making opportunities</label>
-  <label class="checkline"><input id="showStale" type="checkbox"> Show stale opportunities</label>
- </div>
-</div>
+  <!-- Live Scanner Table -->
+  <div class="card">
+    <div class="card-title">
+      <span>Live Cross-Exchange Arbitrage Opportunities (Top Verified by Order Book)</span>
+      <span id="pairCount" class="badge">Matched Pairs: 0</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Symbol</th>
+            <th>Direction</th>
+            <th>Qty</th>
+            <th>Entry Buy VWAP</th>
+            <th>Entry Sell VWAP</th>
+            <th>Gross Diff</th>
+            <th>Fees + Extra</th>
+            <th>Funding</th>
+            <th>Est. Net P&amp;L</th>
+            <th>Depth</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="scannerBody">
+          <tr><td colspan="11" style="text-align:center; color:var(--muted);">Loading live data from Binance &amp; Bybit...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
 
-<p class="sub" id="summary">Loading markets...</p>
-
-<div class="table-wrap">
-<table>
-<thead>
-<tr>
-<th>PAIR</th>
-<th>BUY EXCHANGE</th>
-<th>BUY ASK</th>
-<th>SELL EXCHANGE</th>
-<th>SELL BID</th>
-<th>GROSS SPREAD</th>
-<th>DATA AGE</th>
-<th>DEPTH</th>
-<th>ACTION</th>
-</tr>
-</thead>
-<tbody id="opportunities">
-<tr><td colspan="9">Loading market data...</td></tr>
-</tbody>
-</table>
+  <!-- History & Logs -->
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title">Completed Paper Trade History (Saved in Browser)</div>
+      <div class="table-wrap" style="max-height:240px; overflow-y:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Symbol</th>
+              <th>Dir</th>
+              <th>Reason</th>
+              <th>Realized P&amp;L</th>
+            </tr>
+          </thead>
+          <tbody id="historyBody">
+            <tr><td colspan="5" style="text-align:center; color:var(--muted);">No completed trades yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Engine Activity &amp; Error Log</div>
+      <div id="logBox" class="log-box"></div>
+    </div>
+  </div>
 </div>
-</div>
-
-<div class="card">
-<h3>💰 Net Profit Calculator</h3>
-<p class="sub">Live order-book VWAP simulation for the selected quantity. Simulation only — no orders are sent.</p>
-
-<div class="fields">
-<div class="field">
-<label>Capital (USDT)</label>
-<input id="capital" type="number" value="100" min="1" step="1">
-</div>
-
-<div class="field">
-<label>Leverage (x)</label>
-<input id="leverage" type="number" value="3" min="1" max="3" step="0.5">
-</div>
-
-<div class="field">
-<label>Binance Taker Fee (%)</label>
-<input id="binanceFee" type="number" value="0.05" min="0" step="0.001">
-</div>
-
-<div class="field">
-<label>Bybit Taker Fee (%)</label>
-<input id="bybitFee" type="number" value="0.055" min="0" step="0.001">
-</div>
-
-<div class="field">
-<label>Estimated Combined Slippage (%)</label>
-<input id="slippage" type="number" value="0.04" min="0" step="0.01">
-</div>
-
-<div class="field">
-<label>Estimated Combined Funding Cost (%)</label>
-<input id="funding" type="number" value="0" min="0" step="0.01">
-</div>
-</div>
-
-<p class="small">
-Fee inputs are illustrative starting assumptions, not verified account-specific fees.
-Slippage and funding are estimated costs for the complete trade.
-</p>
-
-<div class="result">
-<p class="small">SELECTED OPPORTUNITY</p>
-<div class="stat" id="selectedPair">No opportunity selected</div>
-<p class="small" id="selectedDirection">Select a row from the scanner.</p>
-
-<div class="grid">
-<div>
-<div class="label">NOTIONAL PER EXCHANGE</div>
-<div class="stat" id="notional">150 USDT</div>
-</div>
-<div>
-<div class="label">GROSS PROFIT</div>
-<div class="stat" id="grossProfit">--</div>
-</div>
-<div>
-<div class="label">TOTAL ESTIMATED COSTS</div>
-<div class="stat" id="totalCosts">--</div>
-</div>
-<div>
-<div class="label">ESTIMATED NET PROFIT</div>
-<div class="stat green" id="netProfit">--</div>
-</div>
-</div>
-
-<p class="small" id="netPercent">Net return: --</p>
-<p class="small" id="feeBreakdown">Trading fees: --</p>
-<div class="result" id="executionPanel">
- <p class="small">LIVE EXECUTION SIMULATION</p>
- <div class="grid">
-  <div><div class="label">BUY VWAP / TOP ASK</div><div class="stat" id="buyVwapDetail">--</div></div>
-  <div><div class="label">SELL VWAP / TOP BID</div><div class="stat" id="sellVwapDetail">--</div></div>
-  <div><div class="label">BUY DEPTH COVERAGE</div><div class="stat" id="buyCoverage">--</div></div>
-  <div><div class="label">SELL DEPTH COVERAGE</div><div class="stat" id="sellCoverage">--</div></div>
-  <div><div class="label">BUY VWAP IMPACT</div><div class="stat" id="buyImpact">--</div></div>
-  <div><div class="label">SELL VWAP IMPACT</div><div class="stat" id="sellImpact">--</div></div>
- </div>
- <p class="small" id="executionStatus">Select a fresh opportunity to run the simulation.</p>
-</div>
-</div>
-</div>
-
-<div class="card">
-<h3>📊 Scanner Information</h3>
-<p class="sub">Public Binance and Bybit linear perpetual data. Matching contract metadata, quantity-step compatibility, mark/index sanity and order-book VWAP depth are checked. The simulator models entry spread and estimated costs; it does not send orders or guarantee fills.</p>
-<p class="sub" id="updated">Waiting for first scan...</p>
-<p class="sub">Automatic refresh: 10 seconds | Data is treated as stale after 30 seconds.</p>
-<button onclick="scanMarkets()">REFRESH NOW</button>
-</div>
-
-<div class="notice">
-SAFETY: This is a public-data execution simulator, NOT an order router. It estimates VWAP from current visible order-book levels and checks displayed depth for the selected quantity. It cannot guarantee fills: books can change, orders can partially fill, latency/queue position matter, and funding, margin, liquidation, exchange fees, taxes and closing-price risk are not fully modeled. The displayed gross spread is an entry snapshot, not guaranteed realized profit. No real orders or API keys are used. Paper-test only.
-</div>
-
-<p class="sub">AI FUTURES ARBITRAGE FINDER | VERSION 4.3 - LIVE ORDER-BOOK EXECUTION SIMULATOR</p>
-</div>
-
 
 <script>
-let opportunities=[];
-let selectedOpportunity=null;
-let baseSummary="Loading exchange contracts and market data...";
-const STALE_AFTER_MS=30000;
-const MAX_CROSS_MARKET_GAP_PCT=5;
-const MAX_LOCAL_BOOK_SPREAD_PCT=2;
-const MAX_EXECUTION_SPREAD_PCT=5;
-const MAX_DEPTH_CANDIDATES=30;
-const MIN_DEPTH_COVERAGE=0.999999;
+(() => {
+  const STORAGE_KEY = "ai_futures_arb_v5_state";
+  const BN_BASE = "https://fapi.binance.com";
+  const BB_BASE = "https://api.bybit.com";
 
-const fmt = n => Number(n).toLocaleString("en-US",{maximumFractionDigits:8});
-async function getJson(url){
- const response=await fetch(url,{cache:"no-store"});
- if(!response.ok) throw new Error("HTTP "+response.status+" from "+new URL(url).hostname);
- return response.json();
-}
-function mid(bid,ask){return (bid+ask)/2;}
-function pctGap(a,b){return Math.abs(a-b)/((a+b)/2)*100;}
-function getInputs(){
- return {
-  capital:Number(document.getElementById("capital").value),
-  leverage:Number(document.getElementById("leverage").value),
-  binanceFee:Number(document.getElementById("binanceFee").value),
-  bybitFee:Number(document.getElementById("bybitFee").value),
-  slippage:Number(document.getElementById("slippage").value),
-  funding:Number(document.getElementById("funding").value)
- };
-}
-function getProfitData(item){
- const p=getInputs();
- if(!Object.values(p).every(Number.isFinite)||p.capital<=0||p.leverage<=0||p.leverage>3||p.binanceFee<0||p.bybitFee<0||p.slippage<0||p.funding<0) return null;
- const targetNotional=(p.capital/2)*p.leverage;
- const qty=item.commonStep?floorStep(targetNotional/item.referencePrice,item.commonStep):targetNotional/item.referencePrice;
- const buyNotional=qty*item.buyPrice;
- const sellNotional=qty*item.sellPrice;
- const gross=qty*(item.sellPrice-item.buyPrice);
- // Estimated round trip: entry and exit on both legs.
- const buyFee=p.binanceFee; // fee fields are mapped below to the selected exchange
- const buyRate=item.buy.includes("Binance")?p.binanceFee:p.bybitFee;
- const sellRate=item.sell.includes("Binance")?p.binanceFee:p.bybitFee;
- const fees=2*(buyNotional*buyRate/100+sellNotional*sellRate/100);
- const combinedNotional=buyNotional+sellNotional;
- const slipCost=combinedNotional*p.slippage/100;
- const fundingCost=combinedNotional*p.funding/100;
- const costs=fees+slipCost+fundingCost;
- const net=gross-costs;
- return {qty,buyNotional,sellNotional,gross,fees,slipCost,fundingCost,costs,net,netReturn:net/p.capital*100};
-}
-function getVWAPByQty(levels,targetQty){
- let remaining=targetQty,totalValue=0,filled=0;
- for(const level of levels||[]){
-  const price=Number(level[0]),availableQty=Number(level[1]);
-  if(!Number.isFinite(price)||!Number.isFinite(availableQty)||price<=0||availableQty<=0) continue;
-  const used=Math.min(remaining,availableQty);
-  totalValue+=used*price;filled+=used;remaining-=used;
-  if(remaining<=Math.max(targetQty*1e-8,1e-12)) break;
- }
- if(remaining>Math.max(targetQty*(1-MIN_DEPTH_COVERAGE),1e-12)||filled<=0) return null;
- const topPrice=Number(levels?.[0]?.[0]);
- return {price:totalValue/filled,value:totalValue,qty:filled,topPrice,coverage:Math.min(1,filled/targetQty)};
-}
-function decimalPlaces(n){const x=String(n).toLowerCase();if(x.includes("e-"))return Number(x.split("e-")[1]);return (x.split(".")[1]||"").length;}
-function gcd(a,b){while(b){const t=b;b=a%b;a=t;}return a;}
-function commonQtyStep(a,b){
- const places=Math.min(12,Math.max(decimalPlaces(a),decimalPlaces(b)));
- const scale=10**places,ai=Math.round(Number(a)*scale),bi=Math.round(Number(b)*scale);
- if(!ai||!bi)return Math.max(Number(a)||0,Number(b)||0);
- return (ai/gcd(ai,bi)*bi)/scale;
-}
-function floorStep(qty,step){return step>0?Math.floor((qty+step*1e-9)/step)*step:qty;}
-function setStatus(id,text,ok){const el=document.getElementById(id);el.textContent=text;el.className="stat "+(ok?"green":"red");}
+  let state = loadState();
+  let bnMeta = {};
+  let bbMeta = {};
+  let scanTimer = null;
+  let lastScanOk = false;
+  let isScanning = false;
 
-async function scanMarkets(){
- setStatus("binanceStatus","CONNECTING",false);setStatus("bybitStatus","CONNECTING",false);
- try{
-  const [binanceInfo,binanceBooks,binanceStats,binanceMarks,bybitInstruments,bybitTickers]=await Promise.all([
-   getJson("https://fapi.binance.com/fapi/v1/exchangeInfo"),
-   getJson("https://fapi.binance.com/fapi/v1/ticker/bookTicker"),
-   getJson("https://fapi.binance.com/fapi/v1/ticker/24hr"),
-   getJson("https://fapi.binance.com/fapi/v1/premiumIndex"),
-   getJson("https://api.bybit.com/v5/market/instruments-info?category=linear&limit=1000"),
-   getJson("https://api.bybit.com/v5/market/tickers?category=linear")
-  ]);
-  if(bybitInstruments.retCode!==0||bybitTickers.retCode!==0) throw new Error("Bybit API: "+(bybitInstruments.retMsg||bybitTickers.retMsg));
-  const bMeta=new Map((binanceInfo.symbols||[]).filter(x=>x.contractType==="PERPETUAL"&&x.status==="TRADING"&&x.quoteAsset==="USDT"&&x.marginAsset==="USDT").map(x=>[x.symbol,x]));
-  const yMeta=new Map((bybitInstruments.result.list||[]).filter(x=>x.status==="Trading"&&x.contractType==="LinearPerpetual"&&x.quoteCoin==="USDT"&&x.settleCoin==="USDT").map(x=>[x.symbol,x]));
-  const bStats=new Map(binanceStats.map(x=>[x.symbol,x]));
-  const bMark=new Map(binanceMarks.map(x=>[x.symbol,x]));
-  const bBook=new Map(binanceBooks.map(x=>[x.symbol,x]));
-  const yTicker=new Map(bybitTickers.result.list.map(x=>[x.symbol,x]));
-  setStatus("binanceStatus","LIVE",true);setStatus("bybitStatus","LIVE",true);
+  const $ = id => document.getElementById(id);
 
-  let common=0,metadataRejected=0,priceRejected=0,bookRejected=0;
-  const candidates=[];
-  for(const [symbol,bm] of bMeta){
-   const ym=yMeta.get(symbol),bb=bBook.get(symbol),yt=yTicker.get(symbol),ms=bMark.get(symbol),stats=bStats.get(symbol);
-   if(!ym||!bb||!yt||!ms||bm.baseAsset!==ym.baseCoin||bm.quoteAsset!==ym.quoteCoin){metadataRejected++;continue;}
-   const bLot=(bm.filters||[]).find(f=>f.filterType==="LOT_SIZE");
-   const bStep=Number(bLot?.stepSize||0),bMin=Number(bLot?.minQty||0);
-   const yStep=Number(ym.lotSizeFilter?.qtyStep||0),yMin=Number(ym.lotSizeFilter?.minOrderQty||0);
-   if(!(bStep>0&&yStep>0)){metadataRejected++;continue;}
-   common++;
-   const bBid=Number(bb.bidPrice),bAsk=Number(bb.askPrice),yBid=Number(yt.bid1Price),yAsk=Number(yt.ask1Price);
-   const bMarkPrice=Number(ms.markPrice),yMarkPrice=Number(yt.markPrice),bIndex=Number(ms.indexPrice),yIndex=Number(yt.indexPrice);
-   if(![bBid,bAsk,yBid,yAsk,bMarkPrice,yMarkPrice,bIndex,yIndex].every(v=>Number.isFinite(v)&&v>0)||bBid>=bAsk||yBid>=yAsk){bookRejected++;continue;}
-   const bMid=mid(bBid,bAsk),yMid=mid(yBid,yAsk);
-   const localB=(bAsk-bBid)/bMid*100,localY=(yAsk-yBid)/yMid*100;
-   const crossGap=pctGap(bMarkPrice,yMarkPrice);
-   const markBookGap=Math.max(pctGap(bMid,bMarkPrice),pctGap(yMid,yMarkPrice));
-   const indexGap=pctGap(bIndex,yIndex);
-   if(localB>MAX_LOCAL_BOOK_SPREAD_PCT||localY>MAX_LOCAL_BOOK_SPREAD_PCT||crossGap>MAX_CROSS_MARKET_GAP_PCT||markBookGap>MAX_CROSS_MARKET_GAP_PCT||indexGap>MAX_CROSS_MARKET_GAP_PCT){priceRejected++;continue;}
-   const s1=(yBid-bAsk)/bAsk*100,s2=(bBid-yAsk)/yAsk*100;
-   const score=Math.max(s1,s2);
-   candidates.push({symbol,referencePrice:(bMarkPrice+yMarkPrice)/2,score,baseAsset:bm.baseAsset,volumeB:Number(stats?.quoteVolume||0),volumeY:Number(yt.turnover24h||0),bStep,yStep,bMin,yMin,commonStep:commonQtyStep(bStep,yStep)});
+  function defaultState() {
+    return {
+      autoEnabled: false,
+      startCapital: 100,
+      realizedPnl: 0,
+      openTrade: null,
+      history: [],
+      logs: []
+    };
   }
-  candidates.sort((a,b)=>b.score-a.score);
-  const selected=candidates.slice(0,MAX_DEPTH_CANDIDATES);
-  const capital=Number(document.getElementById("capital").value),leverage=Number(document.getElementById("leverage").value);
-  if(!Number.isFinite(capital)||capital<=0||!Number.isFinite(leverage)||leverage<=0||leverage>3) throw new Error("Capital or leverage input invalid");
-  const targetNotional=(capital/2)*leverage;
-  const depthResults=await Promise.allSettled(selected.map(async item=>{
-   const [bd,yd]=await Promise.all([
-    getJson("https://fapi.binance.com/fapi/v1/depth?symbol="+item.symbol+"&limit=100"),
-    getJson("https://api.bybit.com/v5/market/orderbook?category=linear&symbol="+item.symbol+"&limit=200")
-   ]);
-   if(yd.retCode!==0||!yd.result) throw new Error("Bybit depth error");
-   return {item,bd,yd:yd.result};
-  }));
-  opportunities=[];
-  const completedAt=Date.now();
-  for(const result of depthResults){
-   if(result.status!=="fulfilled") continue;
-   const {item,bd,yd}=result.value;
-   if(!Array.isArray(bd.asks)||!Array.isArray(bd.bids)||!Array.isArray(yd.a)||!Array.isArray(yd.b)) continue;
-   // Hedge equal base-asset quantity on both venues, not equal USDT spend.
-   const rawQty=targetNotional/item.referencePrice;
-   const qty=floorStep(rawQty,item.commonStep);
-   if(!(qty>0)||qty<item.bMin||qty<item.yMin) return {item,invalid:"Quantity below exchange minimum or invalid step"};
-   const directions=[
-    {buy:"Binance",sell:"Bybit",buyBook:bd.asks,sellBook:yd.b},
-    {buy:"Bybit",sell:"Binance",buyBook:yd.a,sellBook:bd.b}
-   ];
-   for(const d of directions){
-    const buy=getVWAPByQty(d.buyBook,qty),sell=getVWAPByQty(d.sellBook,qty);
-    if(!buy||!sell||buy.coverage<MIN_DEPTH_COVERAGE||sell.coverage<MIN_DEPTH_COVERAGE) continue;
-    const spread=(sell.price-buy.price)/buy.price*100;
-    if(!Number.isFinite(spread)||Math.abs(spread)>MAX_EXECUTION_SPREAD_PCT) continue;
-    opportunities.push({symbol:item.symbol,buy:d.buy,sell:d.sell,buyPrice:buy.price,sellPrice:sell.price,spread,referencePrice:item.referencePrice,baseQty:qty,baseAsset:item.baseAsset,validation:"PASS",scannedAt:completedAt,buyTopPrice:buy.topPrice,sellTopPrice:sell.topPrice,buyFilled:buy.qty,sellFilled:sell.qty,buyCoverage:buy.coverage,sellCoverage:sell.coverage,buyDepthValue:buy.value,sellDepthValue:sell.value,buyImpactPct:Math.abs((buy.price-buy.topPrice)/buy.topPrice*100),sellImpactPct:Math.abs((sell.price-sell.topPrice)/sell.topPrice*100),commonStep:item.commonStep});
-   }
-  }
-  opportunities.sort((a,b)=>(getProfitData(b)?.net??-Infinity)-(getProfitData(a)?.net??-Infinity));
-  baseSummary="Contracts matched: "+common+" | Metadata rejected: "+metadataRejected+" | Price sanity rejected: "+priceRejected+" | Book rejected: "+bookRejected+" | Depth checked: "+selected.length+" | Valid directions: "+opportunities.length;
-  document.getElementById("summary").textContent=baseSummary;
-  document.getElementById("updated").textContent="Last scan completed: "+new Date(completedAt).toLocaleTimeString()+" | Scan age is browser-side, not exchange-synchronized.";
-  render();
-  if(selectedOpportunity){
-   const updated=opportunities.find(x=>x.symbol===selectedOpportunity.symbol&&x.buy===selectedOpportunity.buy&&x.sell===selectedOpportunity.sell);
-   if(updated){selectedOpportunity=updated;calculateProfit();}
-   else{selectedOpportunity=null;document.getElementById("selectedPair").textContent="No current validated selection";document.getElementById("selectedDirection").textContent="The previous opportunity did not pass the latest validation.";}
-  }
- }catch(error){
-  setStatus("binanceStatus","ERROR",false);setStatus("bybitStatus","ERROR",false);
-  baseSummary="Scan error: "+error.message+". No new opportunities accepted.";
-  document.getElementById("summary").textContent=baseSummary;opportunities=[];render();
- }
-}
-function render(){
- const q=document.getElementById("search").value.toUpperCase().trim();
- const minNet=Math.max(0,Number(document.getElementById("minNetProfit").value)||0);
- const showLosses=document.getElementById("showLosses").checked;
- const showStale=document.getElementById("showStale").checked;
- const fresh=opportunities.filter(x=>Date.now()-x.scannedAt<=STALE_AFTER_MS).length;
- const rows=opportunities.filter(x=>{
-  if(!x.symbol.includes(q))return false;
-  const stale=Date.now()-x.scannedAt>STALE_AFTER_MS;if(stale&&!showStale)return false;
-  const p=getProfitData(x);if(!p)return false;
-  if(p.net<0&&!showLosses)return false;if(p.net>=0&&p.net<minNet)return false;return true;
- });
- document.getElementById("opportunities").innerHTML=rows.map(x=>{
-  const index=opportunities.indexOf(x),p=getProfitData(x),age=Math.max(0,Math.floor((Date.now()-x.scannedAt)/1000)),stale=age*1000>STALE_AFTER_MS;
-  const status=stale?"STALE":p.net>0?"EST. NET POSITIVE":"EST. NET NEGATIVE";
-  const cls=stale?"yellow":p.net>0?"green":"red";
-  return `<tr><td>${x.symbol}</td><td>${x.buy}</td><td>${fmt(x.buyPrice)}</td><td>${x.sell}</td><td>${fmt(x.sellPrice)}</td><td>${x.spread.toFixed(4)}%<br><span class="${cls}">${status}</span><br><small>Est. net: ${fmt(p.net)} USDT (${p.netReturn.toFixed(3)}%)</small></td><td>${age}s</td><td>${(Math.min(x.buyCoverage,x.sellCoverage)*100).toFixed(3)}%</td><td><button onclick="selectOpportunity(${index})" ${stale?"disabled":""}>SIMULATE</button></td></tr>`;
- }).join("")||"<tr><td colspan='9'>No validated opportunities match these filters.</td></tr>";
- document.getElementById("summary").textContent=baseSummary+" | Fresh: "+fresh+" | Showing: "+rows.length+" | Min net: "+minNet.toFixed(2)+" USDT";
-}
-function selectOpportunity(index){
- const item=opportunities[index];if(!item||item.validation!=="PASS"||Date.now()-item.scannedAt>STALE_AFTER_MS){alert("Not validated or stale. Wait for a fresh successful scan.");return;}
- selectedOpportunity=item;calculateProfit();document.getElementById("selectedPair").scrollIntoView({behavior:"smooth",block:"center"});
-}
-function calculateProfit(){
- if(!selectedOpportunity)return;const p=getProfitData(selectedOpportunity);if(!p){document.getElementById("netProfit").textContent="Check inputs";return;}
- if(Date.now()-selectedOpportunity.scannedAt>STALE_AFTER_MS){document.getElementById("executionStatus").textContent="STALE BOOK — refresh before trusting this simulation.";document.getElementById("netProfit").textContent="STALE DATA";return;}
- if(p.qty>selectedOpportunity.baseQty*(1+1e-8)){document.getElementById("executionStatus").textContent="Requested size exceeds the quantity whose depth was checked. Refresh the scan to validate this size.";document.getElementById("netProfit").textContent="DEPTH NOT VALIDATED";return;}
- document.getElementById("selectedPair").textContent=selectedOpportunity.symbol+" | VALIDATION PASS";
- document.getElementById("selectedDirection").textContent="BUY "+selectedOpportunity.buy+" | SELL "+selectedOpportunity.sell+" | Same base quantity: "+fmt(p.qty)+" "+selectedOpportunity.baseAsset+" | Estimated spread: "+selectedOpportunity.spread.toFixed(4)+"%";
- document.getElementById("notional").textContent=fmt(p.buyNotional)+" buy / "+fmt(p.sellNotional)+" sell USDT";
- document.getElementById("grossProfit").textContent=fmt(p.gross)+" USDT";
- document.getElementById("totalCosts").textContent=fmt(p.costs)+" USDT";
- const ne=document.getElementById("netProfit");ne.textContent=fmt(p.net)+" USDT";ne.className="stat "+(p.net>0?"green":"red");
- document.getElementById("netPercent").textContent="Estimated net return on total capital: "+p.netReturn.toFixed(4)+"% | estimate only";
- document.getElementById("feeBreakdown").textContent="Estimated round-trip fees: "+fmt(p.fees)+" | Additional safety buffer: "+fmt(p.slipCost)+" | Funding assumption: "+fmt(p.fundingCost);
- document.getElementById("buyVwapDetail").textContent=fmt(selectedOpportunity.buyPrice)+" / "+fmt(selectedOpportunity.buyTopPrice);
- document.getElementById("sellVwapDetail").textContent=fmt(selectedOpportunity.sellPrice)+" / "+fmt(selectedOpportunity.sellTopPrice);
- document.getElementById("buyCoverage").textContent=(selectedOpportunity.buyCoverage*100).toFixed(4)+"% ("+fmt(selectedOpportunity.buyFilled)+" "+selectedOpportunity.baseAsset+")";
- document.getElementById("sellCoverage").textContent=(selectedOpportunity.sellCoverage*100).toFixed(4)+"% ("+fmt(selectedOpportunity.sellFilled)+" "+selectedOpportunity.baseAsset+")";
- document.getElementById("buyImpact").textContent=selectedOpportunity.buyImpactPct.toFixed(5)+"%";
- document.getElementById("sellImpact").textContent=selectedOpportunity.sellImpactPct.toFixed(5)+"%";
- document.getElementById("executionStatus").textContent="DEPTH CHECK PASS — common quantity step: "+selectedOpportunity.commonStep+" | Both books showed the requested size at scan time. This is not a fill guarantee.";
-}
-let rescanTimer=null;
-function scheduleRescan(){clearTimeout(rescanTimer);rescanTimer=setTimeout(()=>scanMarkets(),700);}
-document.getElementById("search").addEventListener("input",render);
-document.getElementById("minNetProfit").addEventListener("input",render);
-document.getElementById("showLosses").addEventListener("change",render);
-document.getElementById("showStale").addEventListener("change",render);
-["capital","leverage"].forEach(id=>document.getElementById(id).addEventListener("change",scheduleRescan));
-["capital","leverage","binanceFee","bybitFee","slippage","funding"].forEach(id=>document.getElementById(id).addEventListener("input",()=>{calculateProfit();render();}));
-scanMarkets();setInterval(scanMarkets,10000);setInterval(render,5000);
 
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) return { ...defaultState(), ...JSON.parse(raw) };
+    } catch (e) {}
+    return defaultState();
+  }
+
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (e) {}
+  }
+
+  function addLog(msg) {
+    const t = new Date().toLocaleTimeString();
+    state.logs.unshift(`[${t}] ${msg}`);
+    if (state.logs.length > 60) state.logs.pop();
+    renderLogs();
+    saveState();
+  }
+
+  function getCfg() {
+    return {
+      capital: Math.max(10, Number($("cfgCapital").value) || 100),
+      leverage: Math.max(1, Math.min(10, Number($("cfgLeverage").value) || 3)),
+      minProfit: Math.max(0, Number($("cfgMinProfit").value) || 0.20),
+      bnFee: Math.max(0, Number($("cfgBnFee").value) || 0.05) / 100,
+      bbFee: Math.max(0, Number($("cfgBbFee").value) || 0.055) / 100,
+      extraCost: Math.max(0, Number($("cfgExtraCost").value) || 0.04) / 100,
+      stopLoss: Math.max(0.05, Number($("cfgStopLoss").value) || 0.50),
+      takeProfit: Math.max(0.05, Number($("cfgTakeProfit").value) || 0.40),
+      maxHoldMin: Math.max(1, Number($("cfgMaxHold").value) || 30),
+      refreshSec: Math.max(5, Number($("cfgRefresh").value) || 10)
+    };
+  }
+
+  function floorStep(qty, step) {
+    if (!step || step <= 0) return qty;
+    const inv = 1 / step;
+    return Math.floor(qty * inv + 1e-12) / inv;
+  }
+
+  function calcVWAP(levels, targetQty) {
+    let rem = targetQty;
+    let cost = 0;
+    let filled = 0;
+    for (const [pStr, qStr] of levels) {
+      const p = Number(pStr);
+      const q = Number(qStr);
+      if (!Number.isFinite(p) || !Number.isFinite(q) || p <= 0 || q <= 0) continue;
+      const take = Math.min(rem, q);
+      cost += take * p;
+      filled += take;
+      rem -= take;
+      if (rem <= 1e-12) break;
+    }
+    const ok = rem <= targetQty * 0.0001 && filled > 0;
+    return { ok, vwap: filled > 0 ? cost / filled : 0, filled, coverage: targetQty > 0 ? (filled / targetQty) * 100 : 0 };
+  }
+
+  async function fetchJSON(url, timeoutMs = 8000) {
+    const ctrl = new AbortController();
+    const tid = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, { signal: ctrl.signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    } finally {
+      clearTimeout(tid);
+    }
+  }
+
+  async function loadMetadata() {
+    try {
+      const [bnEx, bbEx] = await Promise.all([
+        fetchJSON(`${BN_BASE}/fapi/v1/exchangeInfo`),
+        fetchJSON(`${BB_BASE}/v5/market/instruments-info?category=linear&limit=1000`)
+      ]);
+      bnMeta = {};
+      for (const s of bnEx.symbols || []) {
+        if (s.contractType === "PERPETUAL" && s.quoteAsset === "USDT" && s.status === "TRADING") {
+          const lot = (s.filters || []).find(f => f.filterType === "LOT_SIZE") || {};
+          bnMeta[s.symbol] = {
+            step: Number(lot.stepSize) || 0.001,
+            minQty: Number(lot.minQty) || 0.001
+          };
+        }
+      }
+      bbMeta = {};
+      for (const s of (bbEx.result?.list) || []) {
+        if (s.contractType === "LinearPerpetual" && s.quoteCoin === "USDT" && s.status === "Trading") {
+          bbMeta[s.symbol] = {
+            step: Number(s.lotSizeFilter?.qtyStep) || 0.001,
+            minQty: Number(s.lotSizeFilter?.minOrderQty) || 0.001
+          };
+        }
+      }
+      addLog(`Loaded contract metadata: Binance=${Object.keys(bnMeta).length}, Bybit=${Object.keys(bbMeta).length}`);
+    } catch (e) {
+      addLog(`Metadata error: ${e.message}`);
+    }
+  }
+
+  async function fetchOrderBooks(symbol) {
+    const [bnBook, bbBook] = await Promise.all([
+      fetchJSON(`${BN_BASE}/fapi/v1/depth?symbol=${symbol}&limit=20`),
+      fetchJSON(`${BB_BASE}/v5/market/orderbook?category=linear&symbol=${symbol}&limit=25`)
+    ]);
+    return {
+      bnBids: bnBook.bids || [],
+      bnAsks: bnBook.asks || [],
+      bbBids: bbBook.result?.b || [],
+      bbAsks: bbBook.result?.a || []
+    };
+  }
+
+  function evaluateDirection(symbol, dir, qty, books, bnFund, bbFund, cfg) {
+    const buyLevels = dir === "BN_BUY_BB_SELL" ? books.bnAsks : books.bbAsks;
+    const sellLevels = dir === "BN_BUY_BB_SELL" ? books.bbBids : books.bnBids;
+
+    const buy = calcVWAP(buyLevels, qty);
+    const sell = calcVWAP(sellLevels, qty);
+    if (!buy.ok || !sell.ok) return null;
+
+    const buyNotional = buy.vwap * qty;
+    const sellNotional = sell.vwap * qty;
+    const grossDiff = sellNotional - buyNotional;
+
+    // Entry + Exit fees estimate (round-trip)
+    const entryFees = dir === "BN_BUY_BB_SELL"
+      ? (buyNotional * cfg.bnFee) + (sellNotional * cfg.bbFee)
+      : (buyNotional * cfg.bbFee) + (sellNotional * cfg.bnFee);
+    const exitFees = entryFees; // approximate exit cost
+    const totalFees = entryFees + exitFees;
+    const extraCost = (buyNotional + sellNotional) * cfg.extraCost;
+
+    // Approximate 1-period funding impact difference
+    const fundingCost = dir === "BN_BUY_BB_SELL"
+      ? (buyNotional * bnFund) - (sellNotional * bbFund)
+      : (buyNotional * bbFund) - (sellNotional * bnFund);
+
+    const netPnl = grossDiff - totalFees - extraCost - Math.max(0, fundingCost);
+    const depthPct = Math.min(buy.coverage, sell.coverage);
+
+    return {
+      symbol,
+      dir,
+      qty,
+      buyVwap: buy.vwap,
+      sellVwap: sell.vwap,
+      grossDiff,
+      totalFees,
+      extraCost,
+      fundingCost,
+      netPnl,
+      depthPct,
+      buyNotional,
+      sellNotional
+    };
+  }
+
+  async function monitorOpenTrade(cfg) {
+    const t = state.openTrade;
+    if (!t) return;
+    try {
+      const books = await fetchOrderBooks(t.symbol);
+      // To close: reverse the legs (Sell where we bought, Buy where we sold)
+      const closeSellLevels = t.dir === "BN_BUY_BB_SELL" ? books.bnBids : books.bbBids;
+      const closeBuyLevels = t.dir === "BN_BUY_BB_SELL" ? books.bbAsks : books.bnAsks;
+      const cSell = calcVWAP(closeSellLevels, t.qty);
+      const cBuy = calcVWAP(closeBuyLevels, t.qty);
+      if (!cSell.ok || !cBuy.ok) {
+        addLog(`Open trade ${t.symbol}: insufficient exit depth, holding...`);
+        return;
+      }
+
+      const leg1Pnl = (cSell.vwap - t.entryBuyVwap) * t.qty;
+      const leg2Pnl = (t.entrySellVwap - cBuy.vwap) * t.qty;
+      const grossTotal = leg1Pnl + leg2Pnl;
+
+      const exitFees = (cSell.vwap * t.qty * (t.dir === "BN_BUY_BB_SELL" ? cfg.bnFee : cfg.bbFee))
+                     + (cBuy.vwap * t.qty * (t.dir === "BN_BUY_BB_SELL" ? cfg.bbFee : cfg.bnFee));
+      const unrealized = grossTotal - t.entryFees - exitFees - t.extraCost;
+
+      t.currentUnrealized = unrealized;
+      t.exitSellVwap = cSell.vwap;
+      t.exitBuyVwap = cBuy.vwap;
+      t.lastCheck = Date.now();
+
+      const holdMin = (Date.now() - t.openTime) / 60000;
+      let closeReason = null;
+      if (unrealized <= -cfg.stopLoss) closeReason = "Stop Loss";
+      else if (unrealized >= cfg.takeProfit) closeReason = "Profit Target";
+      else if (holdMin >= cfg.maxHoldMin) closeReason = "Max Hold Time";
+
+      if (closeReason) {
+        closeOpenTrade(closeReason, unrealized);
+      }
+      saveState();
+      renderAll();
+    } catch (e) {
+      addLog(`Error monitoring open trade ${t.symbol}: ${e.message}`);
+    }
+  }
+
+  function closeOpenTrade(reason, finalPnl) {
+    const t = state.openTrade;
+    if (!t) return;
+    const pnl = Number.isFinite(finalPnl) ? finalPnl : (t.currentUnrealized || 0);
+    state.realizedPnl += pnl;
+    state.history.unshift({
+      time: new Date().toLocaleTimeString(),
+      symbol: t.symbol,
+      dir: t.dir === "BN_BUY_BB_SELL" ? "BN→BB" : "BB→BN",
+      reason,
+      pnl
+    });
+    if (state.history.length > 100) state.history.pop();
+    addLog(`CLOSED ${t.symbol} (${reason}) | Realized P&L: ${pnl >= 0 ? "+" : ""}${pnl.toFixed(4)} USDT`);
+    state.openTrade = null;
+    saveState();
+    renderAll();
+  }
+
+  function openPaperTrade(opp) {
+    if (state.openTrade) return;
+    const cfg = getCfg();
+    const entryFees = opp.dir === "BN_BUY_BB_SELL"
+      ? (opp.buyNotional * cfg.bnFee) + (opp.sellNotional * cfg.bbFee)
+      : (opp.buyNotional * cfg.bbFee) + (opp.sellNotional * cfg.bnFee);
+
+    state.openTrade = {
+      symbol: opp.symbol,
+      dir: opp.dir,
+      qty: opp.qty,
+      entryBuyVwap: opp.buyVwap,
+      entrySellVwap: opp.sellVwap,
+      entryFees,
+      extraCost: opp.extraCost,
+      openTime: Date.now(),
+      lastCheck: Date.now(),
+      currentUnrealized: opp.netPnl
+    };
+    addLog(`OPENED ${opp.symbol} (${opp.dir === "BN_BUY_BB_SELL" ? "BN BUY / BB SELL" : "BB BUY / BN SELL"}) Qty=${opp.qty} | Est Net=${opp.netPnl.toFixed(4)} USDT`);
+    saveState();
+    renderAll();
+  }
+
+  async function scanMarket() {
+    if (isScanning) return;
+    isScanning = true;
+    const cfg = getCfg();
+
+    if (Object.keys(bnMeta).length === 0 || Object.keys(bbMeta).length === 0) {
+      await loadMetadata();
+    }
+
+    try {
+      const [bnTickers, bbTickers, bnPrem] = await Promise.all([
+        fetchJSON(`${BN_BASE}/fapi/v1/ticker/bookTicker`),
+        fetchJSON(`${BB_BASE}/v5/market/tickers?category=linear`),
+        fetchJSON(`${BN_BASE}/fapi/v1/premiumIndex`)
+      ]);
+
+      $("bnStatus").textContent = "Binance: LIVE";
+      $("bnStatus").className = "badge live";
+      $("bbStatus").textContent = "Bybit: LIVE";
+      $("bbStatus").className = "badge live";
+      lastScanOk = true;
+
+      const bnBookMap = {};
+      for (const t of bnTickers) {
+        bnBookMap[t.symbol] = { bid: Number(t.bidPrice), ask: Number(t.askPrice) };
+      }
+      const bnFundMap = {};
+      for (const f of bnPrem) {
+        bnFundMap[f.symbol] = Number(f.lastFundingRate) || 0;
+      }
+      const bbMap = {};
+      for (const t of (bbTickers.result?.list) || []) {
+        bbMap[t.symbol] = {
+          bid: Number(t.bid1Price),
+          ask: Number(t.ask1Price),
+          fund: Number(t.fundingRate) || 0
+        };
+      }
+
+      const candidates = [];
+      let matched = 0;
+      const targetNotional = Math.min(cfg.capital * cfg.leverage * 0.5, cfg.capital * cfg.leverage);
+
+      for (const sym of Object.keys(bnMeta)) {
+        if (!bbMeta[sym] || !bnBookMap[sym] || !bbMap[sym]) continue;
+        matched++;
+        const bn = bnBookMap[sym];
+        const bb = bbMap[sym];
+        if (bn.bid <= 0 || bn.ask <= 0 || bb.bid <= 0 || bb.ask <= 0) continue;
+
+        const spread1 = (bb.bid - bn.ask) / bn.ask;
+        const spread2 = (bn.bid - bb.ask) / bb.ask;
+        const bestTopSpread = Math.max(spread1, spread2);
+        if (bestTopSpread > 0.0012 && bestTopSpread < 0.08) {
+          candidates.push({ sym, bestTopSpread, bnAsk: bn.ask, bbAsk: bb.ask, bnFund: bnFundMap[sym] || 0, bbFund: bb.fund });
+        }
+      }
+
+      $("pairCount").textContent = `Matched Pairs: ${matched}`;
+      candidates.sort((a, b) => b.bestTopSpread - a.bestTopSpread);
+      const top = candidates.slice(0, 12);
+
+      const verified = [];
+      for (const c of top) {
+        try {
+          const step = Math.max(bnMeta[c.sym].step, bbMeta[c.sym].step);
+          const minQty = Math.max(bnMeta[c.sym].minQty, bbMeta[c.sym].minQty);
+          const refPrice = (c.bnAsk + c.bbAsk) / 2;
+          const rawQty = targetNotional / refPrice;
+          const qty = floorStep(rawQty, step);
+          if (qty < minQty || qty <= 0) continue;
+
+          const books = await fetchOrderBooks(c.sym);
+          const d1 = evaluateDirection(c.sym, "BN_BUY_BB_SELL", qty, books, c.bnFund, c.bbFund, cfg);
+          const d2 = evaluateDirection(c.sym, "BB_BUY_BN_SELL", qty, books, c.bnFund, c.bbFund, cfg);
+          if (d1) verified.push(d1);
+          if (d2) verified.push(d2);
+        } catch (e) {}
+      }
+
+      verified.sort((a, b) => b.netPnl - a.netPnl);
+      renderScanner(verified.slice(0, 20));
+      $("lastUpdate").textContent = `Updated: ${new Date().toLocaleTimeString()}`;
+
+      // Monitor existing open trade
+      if (state.openTrade) {
+        await monitorOpenTrade(cfg);
+      } else if (state.autoEnabled && lastScanOk && verified.length > 0) {
+        const best = verified[0];
+        if (best.netPnl >= cfg.minProfit && best.depthPct >= 99.9) {
+          openPaperTrade(best);
+        }
+      }
+    } catch (e) {
+      lastScanOk = false;
+      $("bnStatus").textContent = "Binance/Bybit: ERROR";
+      $("bnStatus").className = "badge err";
+      $("bbStatus").textContent = "Stale Data Protection";
+      $("bbStatus").className = "badge err";
+      addLog(`Scan error (stale data protected): ${e.message}`);
+    } finally {
+      isScanning = false;
+    }
+  }
+
+  function renderScanner(rows) {
+    const tbody = $("scannerBody");
+    if (!rows.length) {
+      tbody.innerHTML = `<tr><td colspan="11" style="text-align:center; color:var(--muted);">No opportunities passed live Order Book VWAP &amp; quantity checks right now.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = rows.map((r, i) => {
+      const dirBadge = r.dir === "BN_BUY_BB_SELL"
+        ? `<span class="pill pill-buy">BN BUY</span> / <span class="pill pill-sell">BB SELL</span>`
+        : `<span class="pill pill-buy">BB BUY</span> / <span class="pill pill-sell">BN SELL</span>`;
+      const netCls = r.netPnl >= 0 ? "pos" : "neg";
+      const safeJson = JSON.stringify(r).replace(/"/g, "&quot;");
+      return `<tr>
+        <td><strong>${r.symbol}</strong></td>
+        <td>${dirBadge}</td>
+        <td>${r.qty}</td>
+        <td>${r.buyVwap.toFixed(5)}</td>
+        <td>${r.sellVwap.toFixed(5)}</td>
+        <td>${r.grossDiff >= 0 ? "+" : ""}${r.grossDiff.toFixed(4)}</td>
+        <td>-${(r.totalFees + r.extraCost).toFixed(4)}</td>
+        <td>${r.fundingCost.toFixed(4)}</td>
+        <td class="${netCls}"><strong>${r.netPnl >= 0 ? "+" : ""}${r.netPnl.toFixed(4)} USDT</strong></td>
+        <td>${r.depthPct.toFixed(1)}%</td>
+        <td><button class="btn btn-gray" style="padding:4px 8px;font-size:11px;" ${state.openTrade ? "disabled" : ""} onclick='window.__manualOpen(${safeJson})'>Paper Enter</button></td>
+      </tr>`;
+    }).join("");
+  }
+
+  window.__manualOpen = function(opp) {
+    if (state.openTrade) return;
+    openPaperTrade(opp);
+  };
+
+  function renderLogs() {
+    $("logBox").innerHTML = state.logs.map(l => `<div class="log-line">${l}</div>`).join("");
+  }
+
+  function renderAll() {
+    const cfg = getCfg();
+    const unreal = state.openTrade ? (state.openTrade.currentUnrealized || 0) : 0;
+    const equity = cfg.capital + state.realizedPnl + unreal;
+
+    $("statEquity").textContent = `${equity.toFixed(2)} USDT`;
+    $("statRealized").textContent = `${state.realizedPnl >= 0 ? "+" : ""}${state.realizedPnl.toFixed(4)} USDT`;
+    $("statRealized").className = `stat-val ${state.realizedPnl >= 0 ? "pos" : "neg"}`;
+
+    $("statUnrealized").textContent = `${unreal >= 0 ? "+" : ""}${unreal.toFixed(4)} USDT`;
+    $("statUnrealized").className = `stat-val ${unreal >= 0 ? "pos" : "neg"}`;
+
+    const wins = state.history.filter(h => h.pnl > 0).length;
+    const wr = state.history.length ? ((wins / state.history.length) * 100).toFixed(0) : 0;
+    $("statWinRate").textContent = `${state.history.length} / ${wr}%`;
+
+    $("engineStatus").textContent = state.autoEnabled ? "Auto Paper: ON" : "Auto Paper: OFF";
+    $("engineStatus").className = state.autoEnabled ? "badge live" : "badge warn";
+    $("toggleAutoBtn").textContent = state.autoEnabled ? "Stop Auto Paper Trading" : "Start Auto Paper Trading";
+    $("toggleAutoBtn").className = state.autoEnabled ? "btn btn-red" : "btn btn-green";
+    $("manualCloseBtn").disabled = !state.openTrade;
+
+    if (state.openTrade) {
+      const t = state.openTrade;
+      const mins = ((Date.now() - t.openTime) / 60000).toFixed(1);
+      $("openHoldTimer").textContent = `Holding: ${mins} min`;
+      $("openTradeBox").innerHTML = `
+        <strong>${t.symbol}</strong> | Direction: <strong>${t.dir === "BN_BUY_BB_SELL" ? "Binance BUY / Bybit SELL" : "Bybit BUY / Binance SELL"}</strong> |
+        Qty: <strong>${t.qty}</strong> |
+        Entry Buy: <strong>${t.entryBuyVwap.toFixed(5)}</strong> | Entry Sell: <strong>${t.entrySellVwap.toFixed(5)}</strong> |
+        Unrealized Net P&amp;L: <strong class="${unreal >= 0 ? "pos" : "neg"}">${unreal >= 0 ? "+" : ""}${unreal.toFixed(4)} USDT</strong>
+      `;
+    } else {
+      $("openHoldTimer").textContent = "No Open Trade";
+      $("openTradeBox").textContent = "अभी कोई Open Paper Trade नहीं है। जब Auto Paper Trading ON होगा और Order Book चेक पास होगा, तो Trade अपने-आप खुलेगा।";
+    }
+
+    const hBody = $("historyBody");
+    if (!state.history.length) {
+      hBody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--muted);">No completed trades yet.</td></tr>`;
+    } else {
+      hBody.innerHTML = state.history.map(h => `
+        <tr>
+          <td>${h.time}</td>
+          <td><strong>${h.symbol}</strong></td>
+          <td>${h.dir}</td>
+          <td>${h.reason}</td>
+          <td class="${h.pnl >= 0 ? "pos" : "neg"}"><strong>${h.pnl >= 0 ? "+" : ""}${h.pnl.toFixed(4)}</strong></td>
+        </tr>
+      `).join("");
+    }
+    renderLogs();
+  }
+
+  function restartTimer() {
+    if (scanTimer) clearInterval(scanTimer);
+    const sec = getCfg().refreshSec;
+    scanTimer = setInterval(scanMarket, sec * 1000);
+  }
+
+  $("toggleAutoBtn").addEventListener("click", () => {
+    state.autoEnabled = !state.autoEnabled;
+    addLog(`Auto Paper Trading turned ${state.autoEnabled ? "ON" : "OFF"}.`);
+    saveState();
+    renderAll();
+  });
+
+  $("forceScanBtn").addEventListener("click", () => {
+    addLog("Manual refresh triggered.");
+    scanMarket();
+  });
+
+  $("manualCloseBtn").addEventListener("click", () => {
+    if (state.openTrade) closeOpenTrade("Manual Close", state.openTrade.currentUnrealized || 0);
+  });
+
+  $("resetBtn").addEventListener("click", () => {
+    if (!confirm("Reset all V5 Paper Trading history and P&L?")) return;
+    state = defaultState();
+    saveState();
+    addLog("Paper trading data reset.");
+    renderAll();
+  });
+
+  $("cfgRefresh").addEventListener("change", restartTimer);
+
+  // Boot
+  renderAll();
+  scanMarket();
+  restartTimer();
+})();
 </script>
-
 </body>
 </html>
